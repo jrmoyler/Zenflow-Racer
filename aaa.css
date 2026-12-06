@@ -1,0 +1,37 @@
+/* ZenFlow Racer — AAA upgrade layer */
+.aaa-modes{display:flex;gap:6px;margin:10px 0 4px;flex-wrap:wrap}
+.aaa-modes button,.aaa-quality button{flex:1;min-height:44px;padding:8px 6px;background:var(--card2,#2b4763);border:1px solid var(--border,#8ad5e6);color:var(--silver,#d1e6f1);border-radius:3px;cursor:pointer;font-family:'Rajdhani',sans-serif;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.aaa-modes button.on,.aaa-quality button.on{border-color:#ef765e;color:#fff;background:#28313e;box-shadow:inset 0 0 0 1px #ef765e}
+#aaa-mode-desc,#aaa-gp-status{font-size:12px;color:var(--silver,#d1e6f1);line-height:1.5;margin:4px 0}
+#aaa-gp-status{color:#a8f8ff;font-family:'Rajdhani',sans-serif;letter-spacing:.06em}
+#aaa-mode-badge{position:absolute;left:50%;top:calc(44px + var(--sa-t,0px));transform:translateX(-50%);font-family:'Rajdhani',sans-serif;font-size:10px;letter-spacing:.18em;color:#a8f8ff;background:rgba(5,10,24,.55);border:1px solid rgba(138,213,230,.5);padding:3px 10px;border-radius:2px}
+.aaa-delta{position:absolute;left:50%;top:22%;transform:translateX(-50%);font-weight:800;font-size:clamp(22px,4.5vw,40px);letter-spacing:.02em;text-shadow:0 3px 0 rgba(0,0,0,.6)}
+.aaa-delta.good{color:#5eeaa0}.aaa-delta.bad{color:#ff7a6b}
+#aaa-fps{position:absolute;right:calc(16px + var(--sa-r,0px));top:calc(190px + var(--sa-t,0px));font-family:'Rajdhani',monospace;font-size:11px;color:#d1e6f1;background:rgba(5,10,24,.55);padding:3px 8px;border-radius:2px}
+#aaa-results:empty{display:none}
+.aaa-awards{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.aaa-award{font-family:'Rajdhani',sans-serif;font-size:10px;letter-spacing:.06em;background:#28313e;color:#d1e6f1;border:1px solid #62788d;padding:6px 8px;border-radius:2px}
+.aaa-award b{color:#ef765e;display:block;font-size:9px}
+.aaa-award.me{border-color:#a8f8ff;color:#fff}
+.aaa-card{margin:10px 0;background:#28313e;border:1px solid #62788d;border-radius:3px;padding:12px}
+.aaa-card h3{font-size:14px;letter-spacing:.1em;margin-bottom:6px}
+.aaa-card p{font-size:13px;color:#e8edf5;line-height:1.5}
+.aaa-card .aaa-sub{font-size:11px;color:#b9c9d6;margin-top:6px}
+.aaa-champ{color:#ffe28a!important;font-weight:700}
+.aaa-standings{list-style:none;margin:6px 0}
+.aaa-standings li{display:grid;grid-template-columns:24px 1fr auto;gap:8px;padding:4px 6px;font-size:13px;background:rgba(255,255,255,.05);margin-bottom:2px;border-radius:2px}
+.aaa-standings li.me{outline:1px solid #a8f8ff}
+.aaa-standings em{font-style:normal;font-family:'Rajdhani',monospace;font-size:11px;color:#a8f8ff}
+.aaa-settings{display:grid;gap:8px;margin:6px 0 12px}
+.aaa-settings label{display:flex;align-items:center;gap:8px;font-size:13px;min-height:32px}
+.aaa-settings input[type=range]{flex:1;accent-color:#ef765e}
+.aaa-settings select{background:var(--card2,#2b4763);color:#fff;border:1px solid var(--border,#8ad5e6);min-height:36px;padding:4px 8px;border-radius:3px}
+.aaa-quality{display:flex;gap:6px}
+#aaa-career{font-size:12px;color:#d1e6f1;line-height:1.6}
+body.aaa-hud-large #pos .n{font-size:clamp(84px,16vw,150px)}
+body.aaa-hud-large #ranks{font-size:13px}
+body.aaa-hud-large #timer{font-size:16px}
+body.aaa-hud-large #lapwrap{font-size:15px}
+body.aaa-reduce-flash #vig{display:none}
+body.aaa-photo-on #hud,body.aaa-photo-on #touch{visibility:hidden}
+#aaa-photo-hint{position:fixed;left:50%;bottom:calc(18px + var(--sa-b,0px));transform:translateX(-50%);z-index:60;background:rgba(5,10,24,.8);color:#fff;border:1px solid #8ad5e6;padding:8px 14px;border-radius:3px;font-family:'Rajdhani',sans-serif;font-size:11px;letter-spacing:.1em}
