@@ -31,7 +31,7 @@ const raceFX=(()=>{
   });
   const TIER_COLORS=[0x66aaff,0x66aaff,0xffa040,0xff5fd0]; // matches sparksBlue/Orange/Pink pools
   const BOOST_COLOR=0x00d9b5,SHIELD_COLOR=0x00d9b5,GOLD=0xffd77a,HOT=0xff7a3a,DUST=0xb9a98a,SMOKE=0x6f7684;
-  const HUD_CLASSES=['fx-tier1','fx-tier2','fx-tier3','fx-hit','fx-boost','fx-lap','fx-finish'];
+  const HUD_CLASSES=['fx-tier1','fx-tier2','fx-tier3','fx-hit','fx-boost','fx-lap','fx-finish','fx-nearmiss','fx-combo'];
   let S=null; // live state, allocated by init()
   const post={bloom:0,vignette:0,chroma:0,hit:0,flash:0};
   const budget={};
@@ -232,7 +232,7 @@ float s=line*seg*smoothstep(start,start+.32,r)*intensity*.38*(.35+.65*rnd2);vec3
     if(!r||typeof r!=='object')return null;let st=S.stateOf.get(r);if(st)return st;
     if(S.tracked.length>=S.maxRacers)return null;
     const slot=S.tracked.length;S.tracked.push(r);
-    st={slot,flame:0,tierFlash:0,dustT:0,smokeT:0,shimT:0,skid:[{on:false,lx:0,ly:0,lz:0,rx:0,ry:0,rz:0},{on:false,lx:0,ly:0,lz:0,rx:0,ry:0,rz:0}],
+    st={slot,flame:0,tierFlash:0,dustT:0,smokeT:0,shimT:0,slipT:0,skid:[{on:false,lx:0,ly:0,lz:0,rx:0,ry:0,rz:0},{on:false,lx:0,ly:0,lz:0,rx:0,ry:0,rz:0}],
       rib:[{head:0,count:0,fade:0,lastX:0,lastY:0,lastZ:0,pts:new Float32Array(S.ribN*9)},{head:0,count:0,fade:0,lastX:0,lastY:0,lastZ:0,pts:new Float32Array(S.ribN*9)}]};
     S.stateOf.set(r,st);return st;
   }
@@ -400,18 +400,35 @@ float s=line*seg*smoothstep(start,start+.32,r)*intensity*.38*(.35+.65*rnd2);vec3
       if(r.wheelspin>0||(r.spin>0&&speed>3)){st.smokeT-=dt;if(st.smokeT<=0){st.smokeT=S.low?.09:.045;skidPoint(r,2+(rnd()<.5?1:0),S.p);S.v.set((rnd()-.5)*2,1.6+rnd(),(rnd()-.5)*2);S.puffs.emit(S.p,S.v,.9+rnd()*.5,0x8b93a3,1.4,3.2,.5,.5);}}
       // heat shimmer behind boosting exhausts (desktop only)
       if(!S.low&&r.boost>0){st.shimT-=dt;if(st.shimT<=0){st.shimT=.035;exhaustMatrix(r,rnd()<.5?0:1,S.m);S.p.setFromMatrixPosition(S.m);trackTan(r.u||0,S.t);if(S.t.lengthSq()<1e-6)S.t.set(0,0,-1);S.v.copy(S.t).multiplyScalar(-4-rnd()*4);S.v.y+=.6+rnd();S.glints.emit(S.p,S.v,.35+rnd()*.2,BOOST_COLOR,.9,3.5,.14,.3);}}
+      // slipstream wind streaks: air-draft filaments streaming back from the target
+      if(r.slipOn&&r.slipTarget&&speed>14){st.slipT-=dt;if(st.slipT<=0){st.slipT=S.low?.08:.035;kartPos(r.slipTarget,.85,S.p);trackTan(r.u||0,S.t);if(S.t.lengthSq()<1e-6)S.t.set(0,0,-1);trackRight(r.u||0,S.rt);if(S.rt.lengthSq()<1e-6)S.rt.set(1,0,0);S.p.addScaledVector(S.rt,(rnd()-.5)*1.8);S.v.copy(S.t).multiplyScalar(-18-rnd()*10);S.v.y+=(rnd()-.5)*.8;S.glints.emit(S.p,S.v,.22+rnd()*.14,0x8fd5dc,.85,1.2,.65,.25);}}
     },
     onDriftTier(r,tier){
-      if(!S||!r)return;const st=racerState(r);if(!st)return;st.tierFlash=1;const hex=TIER_COLORS[Math.max(0,Math.min(3,tier|0))];
-      for(let w=0;w<2;w++){wheelPos(r,w+2,S.p);wallRing(r.u||0,S.p,.2,1.1+tier*.25,.32,hex);}
-      if(r.isPlayer){S.flash=Math.max(S.flash,.12*tier);hudClass('fx-tier'+Math.max(1,Math.min(3,tier|0)),.45);}
+      if(!S||!r)return;const st=racerState(r);if(!st)return;st.tierFlash=1;const lvl=Math.max(0,Math.min(3,tier|0));const hex=TIER_COLORS[lvl];
+      for(let w=0;w<2;w++){wheelPos(r,w+2,S.p);wallRing(r.u||0,S.p,.2,1.15+lvl*.3,.34,hex);sparks(S.p,S.low?2:4+lvl*2,hex,7+lvl*2,4+lvl,.35,.32+lvl*.08,.75+lvl*.12);}
+      if(lvl>=3){kartPos(r,.25,S.p);groundRing(r.u||0,S.p,.6,4.2,.38,hex,1.35);}
+      if(r.isPlayer){S.flash=Math.max(S.flash,.12*lvl);hudClass('fx-tier'+Math.max(1,lvl),.45);}
     },
     onBoost(r,strength){
       if(!S||!r)return;const st=racerState(r);if(!st)return;const k=clamp01(strength===undefined?1:+strength||0);st.flame=1;
       kartPos(r,.55,S.p);trackTan(r.u||0,S.t);if(S.t.lengthSq()<1e-6)S.t.set(0,0,-1);S.p.addScaledVector(S.t,-2.1);
-      wallRing(r.u||0,S.p,.5,2.4+k*2.2,.45,BOOST_COLOR);S.p.addScaledVector(S.t,-.6);wallRing(r.u||0,S.p,.3,1.6+k*1.2,.3,0xffffff);
-      for(let i=0;i<(S.low?6:12);i++){S.v.copy(S.t).multiplyScalar(-9-rnd()*10);S.v.y+=rnd()*3;S.glints.emit(S.p,S.v,.35+rnd()*.3,i%3?BOOST_COLOR:0xffffff,1.3,1.5,.8,.5);}
-      if(r.isPlayer){S.flash=Math.max(S.flash,.35+k*.45);S.boostK=Math.max(S.boostK,.6);}
+      const col=k>=.85?GOLD:BOOST_COLOR;
+      wallRing(r.u||0,S.p,.5,2.4+k*2.4,.45,col);S.p.addScaledVector(S.t,-.6);wallRing(r.u||0,S.p,.3,1.6+k*1.3,.32,0xffffff);
+      for(let i=0;i<(S.low?6:14);i++){S.v.copy(S.t).multiplyScalar(-9-rnd()*12);S.v.y+=rnd()*3;S.glints.emit(S.p,S.v,.35+rnd()*.3,i%3?col:0xffffff,1.35,1.5,.85,.5);}
+      if(r.isPlayer){S.flash=Math.max(S.flash,.35+k*.45);S.boostK=Math.max(S.boostK,.65);}
+    },
+    onNearMiss(r,rival){
+      if(!S||!r)return;kartPos(r,.7,S.p);if(rival)kartPos(rival,.7,S.p2);else S.p2.copy(S.p);
+      S.p.lerp(S.p2,.5);basisQuat(r.u||0,S.q);trackTan(r.u||0,S.t);if(S.t.lengthSq()<1e-6)S.t.set(0,0,-1);
+      S.p2.copy(S.p).addScaledVector(S.t,-3.4);S.s.set(.6,.45,1);S.s2.set(4.5,.8,1);S.strips.spawn(S.p,S.q,S.s,S.s2,.24,0x8fd5dc,1.6,S.p2);
+      for(let i=0;i<(S.low?5:10);i++){S.v.copy(S.t).multiplyScalar(-12-rnd()*10);S.v.y+=1+rnd()*2.5;S.glints.emit(S.p,S.v,.26+rnd()*.18,i%2?0x8fd5dc:0xffffff,1.1,1.4,.9,.4);}
+      if(r.isPlayer){S.speedI=Math.max(S.speedI,.55);S.flash=Math.max(S.flash,.14);hudClass('fx-nearmiss',.32);}
+    },
+    onCombo(r,chain){
+      if(!S||!r)return;const lvl=Math.max(1,Math.min(5,chain|0)),hex=lvl>=5?GOLD:lvl>=3?0xef765e:0x8fd5dc;
+      kartPos(r,.25,S.p);groundRing(r.u||0,S.p,.5,2.4+lvl*.7,.36,hex,1.3);
+      for(let i=0;i<(S.low?4:8);i++){const a=i/(S.low?4:8)*TAU;S.v.set(Math.cos(a)*4,3.5+rnd()*2.5,Math.sin(a)*4);S.glints.emit(S.p,S.v,.35+rnd()*.2,hex,1.1,1.2,.85,.3);}
+      if(r.isPlayer)hudClass('fx-combo',.45);
     },
     onHit(r,source){
       if(!S||!r)return;kartPos(r,.35,S.p);groundRing(r.u||0,S.p,.6,7.5,.55,HOT,1.3);S.p2.copy(S.p);kartPos(r,1.1,S.p);

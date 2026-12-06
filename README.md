@@ -2,6 +2,13 @@
 
 Reference-driven floating-island arcade racer with three selectable circuits, twenty distinct division chassis, twenty signature powers, 24 equippable add-ons, and six items. See [abilities](docs/abilities.md), [verification](docs/upgrade-verification.md) and the original visual references in references/.
 
+## AAA upgrade (v2.0)
+- **Grand Prix** — a championship over all three circuits with F1-style points (25 for a win), live standings on the results screen, a champion decision after round three, and progress saved on the device so a championship survives a reload. Grand Prix titles are counted in Race Settings → Career.
+- **Time Trial + live timing** — quarter-lap split checkpoints compare against your stored best-lap splits for that circuit/racer/difficulty and show a green/red delta in-race; a best lap banks new splits. Race awards (Fastest Lap, Top Overtaker, Cleanest Race) are handed out on every results screen.
+- **AAA presentation settings** — Graphics quality (Performance drops the bloom chain and caps resolution, Balanced keeps shipped defaults, Cinematic raises the pixel-ratio cap and rebuilds HDR bloom), camera-shake slider layered on the reduced-motion comfort scale, large-HUD option, FPS + quality meter, and a reduce-flash option.
+- **Photo mode** — from the pause menu, hides all HUD chrome over the frozen race for clean screenshots; click or Esc returns.
+- Pure championship/timing logic lives in `aaa.js` (`AAALogic`) and is covered by `tests/aaa-upgrade.cjs`; the module ships in the offline build like every other runtime file.
+
 ## Play
 Start from the illustrated title menu. Choose Select Division to pick a director, circuit, and difficulty, then Enter Race. The character select shows the selected director's actual race chassis on a 360° holographic turntable: it turns continuously, can be dragged to spin, and the arrow buttons or keyboard arrows step through the roster. Twelve directors compete across three complete laps. Hop then hold to drift and release for a surge boost; tuck in behind rivals for a slipstream; collect tokens and items. Results list best lap and gap to the leader; Next Circuit cycles the three maps.
 

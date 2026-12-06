@@ -978,6 +978,9 @@ const SFX={
   finish:()=>{audioDuck('finish');[0,4,7,12,16,19,24].forEach((s,i)=>tone(330*Math.pow(2,s/12),.5,'triangle',.22,0,i*.11));},
   wall:()=>noiseHit(.15,.35,900),
   ui:()=>tone(1000,.06,'square',.08,0,0,'ui'),
+  nearMiss:()=>{tone(920,.08,'sine',.14,420);tone(1480,.1,'triangle',.09,280,.03);},
+  combo:(lvl=2)=>{const base=520+Math.min(5,lvl)*95;tone(base,.09,'triangle',.14,120);tone(base*1.5,.11,'sine',.09,180,.04);},
+  warn:()=>tone(880,.07,'square',.1,-120,0,'ui'),
 };
 function audioUpdate(dt,player,rms){ if(!AUDIO.ctx||AUDIO.ctx.state==='closed')return;const C=AUDIO.ctx;const t=C.currentTime;
   const on=AUDIO.on&&!document.hidden&&game.state!=='paused';AUDIO.master.gain.setTargetAtTime(on?AUDIO_MIX.master:0,t,.04);
