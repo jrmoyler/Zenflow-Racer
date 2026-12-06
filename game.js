@@ -53,6 +53,7 @@ class Racer{
     // Lap splits and slipstream state.
     this.lapStart=0;this.lapTimes=[];this.bestLap=0;this.lastLap=0;
     this.slipT=0;this.slipOn=false;this.slipBonus=0;this.slipOut=0;this.slipToast=false;this.slipTarget=null;this.rankShown=gridIdx+1;this.rankDelta=0;this.rankToastT=0;
+    this.flowChain=0;this.flowTimer=0;this.maxFlowChain=0;this.nearMisses=0;this.driftBoosts=0;this.nearMissCd=new WeakMap();
     if(typeof initAbility==='function')initAbility(this);
     if(typeof initAddons==='function')initAddons(this,isPlayer?(saved.addons?.[div.id]||null):(typeof ADDONS!=='undefined'?ADDONS[(gridIdx+ROSTER.indexOf(div))%ADDONS.length]?.id:null));
     if(typeof applyKartBuild==='function')applyKartBuild(this,gridIdx);
@@ -104,9 +105,17 @@ function applyBoost(r,duration,mult,strength=1){
   r.boostTarget=Math.max(r.boost>0?r.boostTarget:1,mult);r.boost=Math.max(r.boost,duration);r.surge=Math.max(r.surge,strength);
   if(typeof raceFX!=='undefined')raceFX.onBoost(r,strength);if(r.isPlayer)rumble(.25+strength*.45,.5,140+strength*120);
 }
+// Flow Chain: chaining skillful speed moves within 5.5 s builds a bounded acceleration rhythm (max +12% accel, never inflates top speed).
+function addFlowChain(r){
+  if(!r||r.finished||r.spin>0)return;
+  r.flowChain=Math.min(5,(r.flowChain||0)+1);r.flowTimer=5.5;
+  if(r.flowChain>(r.maxFlowChain||0))r.maxFlowChain=r.flowChain;
+  if(r.isPlayer&&r.flowChain>=2){SFX.combo?.(r.flowChain);if(typeof raceFX!=='undefined')raceFX.onCombo?.(r,r.flowChain);}
+}
+function resetFlowChain(r){if(!r)return;r.flowChain=0;r.flowTimer=0;}
 function releaseSlipstream(r){
   const k=r.slipBonus;r.slipOn=false;r.slipT=0;r.slipTarget=null;
-  if(k>.25){applyBoost(r,.3+k*.45,1.08+k*.12,.3*k);if(r.isPlayer){SFX.boost(1);setToast('DRAFT BOOST','teal','',2);}}
+  if(k>.25){applyBoost(r,.3+k*.45,1.08+k*.12,.3*k);addFlowChain(r);if(r.isPlayer){SFX.boost(1);setToast('DRAFT BOOST','teal',r.flowChain>=2?'FLOW ×'+r.flowChain:'',2);}}
 }
 // Tucking in 3–14 m behind a rival within ~1.5 lanes builds a draft: after 0.8 s the tow grows (+7% top speed);
 // pulling out or passing releases it as a short boost.
@@ -148,7 +157,7 @@ function stepRacer(r,dt){
     let tier=0;for(let i=0;i<DRIFT_TIERS.length;i++)if(r.driftTime>DRIFT_TIERS[i])tier=i+1;
     if(tier>r.driftTier){r.driftTier=tier;if(r.isPlayer){SFX.driftTier(tier);rumble(.15*tier,.35,70);}if(typeof raceFX!=='undefined')raceFX.onDriftTier(r,tier);}
     if(!wantDrift||r.speed<r.maxSpeedBase*.3||r.spin>0){
-      r.drifting=false;if(r.driftTier>0&&r.spin<=0){applyBoost(r,DRIFT_BOOST[r.driftTier],DRIFT_MULT[r.driftTier],r.driftTier/3);if(r.isPlayer){SFX.boost(r.driftTier);game.trauma=Math.min(1,game.trauma+.18*r.driftTier);}}
+      r.drifting=false;if(r.driftTier>0&&r.spin<=0){applyBoost(r,DRIFT_BOOST[r.driftTier],DRIFT_MULT[r.driftTier],r.driftTier/3);r.driftBoosts=(r.driftBoosts||0)+1;addFlowChain(r);if(r.isPlayer){SFX.boost(r.driftTier);game.trauma=Math.min(1,game.trauma+.18*r.driftTier);if(r.driftTier===3)setToast('ULTRA BOOST','gold',r.flowChain>=2?'FLOW ×'+r.flowChain:'',2);}}
       r.driftTier=0;r.driftTime=0;
     }
   }
@@ -161,6 +170,9 @@ function stepRacer(r,dt){
   r.theta=lerp(r.theta,targetTheta,1-Math.exp(-dt*9));
   // --- slipstream (needs the other racers; safe with a single-racer field)
   stepSlipstream(r,dt);if(r.civicDraft>0&&r.spin<=0&&!r.finished)r.slipBonus=Math.max(r.slipBonus,.12);
+  // --- flow chain decay
+  if(r.flowTimer>0){r.flowTimer-=dt;if(r.flowTimer<=0){r.flowTimer=0;r.flowChain=0;}}
+  const flowAccel=1+Math.min(4,Math.max(0,(r.flowChain||0)-1))*.03;
   // --- longitudinal
   const max=r.maxSpeed*(slowed?SLOW_TOP:1);
   if(r.boost>0){r.boost-=dt;r.boostMult=lerp(r.boostMult,r.boostTarget,1-Math.exp(-dt*9));if(r.boost<=0){r.boost=0;r.boostTarget=1;}}
@@ -169,7 +181,7 @@ function stepRacer(r,dt){
   if(r.wheelspin>0){r.wheelspin-=dt;r.speed=lerp(r.speed,0,dt*3);}
   else if(r.spin>0){r.speed=lerp(r.speed,4,1-Math.exp(-dt*2.5));}
   else if(r.brake){r.speed=Math.max(-9,r.speed-(r.speed>0?42:8)*dt);}
-  else if(r.throttle){const target=max,accel=r.accel*(slowed?SLOW_ACCEL:1);r.speed+= (target-r.speed)*(r.speed<target?1:3.5)*dt*(accel/14)*(r.speed<target?1:1)+ (r.speed<target?accel*dt*.25:0);if(r.speed>target)r.speed=lerp(r.speed,target,dt*3);}
+  else if(r.throttle){const target=max,accel=r.accel*flowAccel*(slowed?SLOW_ACCEL:1);r.speed+= (target-r.speed)*(r.speed<target?1:3.5)*dt*(accel/14)*(r.speed<target?1:1)+ (r.speed<target?accel*dt*.25:0);if(r.speed>target)r.speed=lerp(r.speed,target,dt*3);}
   else r.speed=lerp(r.speed,0,1-Math.exp(-dt*.9));
   // Coasting, braking and drifting bleed toward the capped speed too, so a snare
   // bites the instant it lands instead of waiting for the next throttle input.
@@ -195,7 +207,7 @@ function stepRacer(r,dt){
     if(r.wallCd<=0&&r.speed>8){
       // Scrub scales with the impact angle: a graze keeps most of the speed, a square hit loses up to 55%.
       const angle=Math.atan2(Math.max(0,side*latVel),Math.max(1,Math.abs(r.speed)));const scrub=clamp(.06+angle*1.4,.06,.55)*edgeGrip*(r.wallLoss||1);
-      r.speed*=1-scrub;r.wallCd=.35;r.theta=-side*(.05+angle*.35);r.wallScrub=scrub;if(typeof raceFX!=='undefined')raceFX.onWall(r,side);
+      r.speed*=1-scrub;r.wallCd=.35;r.theta=-side*(.05+angle*.35);r.wallScrub=scrub;if(scrub>.25)resetFlowChain(r);if(typeof raceFX!=='undefined')raceFX.onWall(r,side);
       if(r.isPlayer){SFX.wall();game.trauma=Math.min(1,game.trauma+.1+scrub*.5);rumble(.2+scrub,.3,90+scrub*160);haptic(20);}
       trackPoint(r.u,r.lat,.4,_p);trackTan(r.u,_v1);for(let i=0;i<10;i++){_v2.set(-_v1.x*8+(rng()-.5)*6,4+rng()*5,-_v1.z*8+(rng()-.5)*6);sparksOrange.emit(_p,_v2,.35+rng()*.3,.4);}}
     else{r.speed*=1-.9*dt*edgeGrip;if(r.spin<=0)r.theta-=side*.6*dt;}}  // scraping: mild drag and a nudge back onto the road
@@ -259,10 +271,10 @@ function hitRacer(r,source,attacker=null){
   if(r.phase>0||r.hitCd>0||r.finished)return;// immune already: keep any mirror or shield for a real hit
   if(typeof powerProtected==='function'&&powerProtected(r,attacker,source!=='reflection'))return;
   if(r.shield>0){r.shield=0;if(typeof spawnAddonContact==='function'&&!String(source).startsWith('addon-'))spawnAddonContact(r.perimeter>0?'obsidian':'shield',r.u,r.lat,r);if(typeof raceFX!=='undefined')raceFX.onShieldBlock(r);if(r.isPlayer){SFX.shieldBlock();setToast('AEGIS BLOCK','teal');}return;}
-  r.hitsTaken=(r.hitsTaken||0)+1;r.spin=1.1*(r.spinDuration||1);r.hitCd=1.6;r.drifting=false;r.driftTier=0;r.boost=0;r.boostMult=1;r.boostTarget=1;r.surge=0;r.hopWindow=0;if(r.slipOn){r.slipOn=false;r.slipT=0;r.slipBonus=0;}if(typeof raceFX!=='undefined')raceFX.onHit(r,source);
+  r.hitsTaken=(r.hitsTaken||0)+1;r.spin=1.1*(r.spinDuration||1);r.hitCd=1.6;r.drifting=false;r.driftTier=0;r.boost=0;r.boostMult=1;r.boostTarget=1;r.surge=0;r.hopWindow=0;r.flowChain=0;r.flowTimer=0;if(r.slipOn){r.slipOn=false;r.slipT=0;r.slipBonus=0;}if(typeof raceFX!=='undefined')raceFX.onHit(r,source);
   if(typeof spawnAddonContact==='function'&&!String(source).startsWith('addon-'))spawnAddonContact(['ram','sonic','reflection'].includes(source)?(attacker?.div?.id||source):source,r.u,r.lat,attacker||r);
   const lost=Math.min(3,r.tokens);r.tokens-=lost;r.lastLostTokens=lost;r.lastLostAt=game.raceTime;
-  if(attacker&&attacker.isPlayer&&attacker!==r){setToast('HIT','teal',String(r.div?.name||'RIVAL').toUpperCase()+(lost?' · −'+lost+' TOKEN'+(lost===1?'':'S'):''),2);SFX.ui();}trackPoint(r.u,r.lat,1,_p);
+  if(attacker&&attacker.isPlayer&&attacker!==r){if(typeof addFlowChain==='function')addFlowChain(attacker);setToast('HIT','teal',String(r.div?.name||'RIVAL').toUpperCase()+(lost?' · −'+lost+' TOKEN'+(lost===1?'':'S'):'')+(attacker.flowChain>=2?' · FLOW ×'+attacker.flowChain:''),2);SFX.ui();}trackPoint(r.u,r.lat,1,_p);
   for(let i=0;i<14+lost*4;i++){_v1.set((rng()-.5)*14,6+rng()*8,(rng()-.5)*14);(i<lost*4?goldFx:hitFx).emit(_p,_v1,.5+rng()*.5,.6);}
   if(r.isPlayer){SFX.hit();game.trauma=Math.min(1,game.trauma+.6);hud.vig.className='hit';setTimeout(()=>hud.vig.className='',350);rumble(1,.7,340);haptic(70);}
 }
@@ -291,6 +303,19 @@ function stepWorld(dt){
         if(!(front.anchor>0))front.speed+=impulse*frontCos/front.weight;
       }
       if(a.isPlayer||b.isPlayer){if(Math.abs(dl)<1.2&&game.trauma<.2)game.trauma+=.08;}}}
+  // Close-pass / near-miss move: skimming past a rival at speed without touching rewards a micro-surge + Flow Chain.
+  const pl=game.player;
+  if(pl&&game.state==='race'&&!pl.finished&&pl.spin<=0&&pl.speed>pl.maxSpeedBase*.72&&pl.nearMissCd){
+    for(let i=0;i<R.length;i++){const o=R[i];if(o===pl||o.finished||o.phase>0)continue;
+      const ds=Math.abs(du_dist(pl.u,o.u)),dl=Math.abs(o.lat-pl.lat);
+      if(ds<3.4&&dl>=1.9&&dl<=3.1&&game.raceTime>=(pl.nearMissCd.get(o)||0)){
+        pl.nearMissCd.set(o,game.raceTime+2.0);pl.nearMisses=(pl.nearMisses||0)+1;
+        applyBoost(pl,.28,1.07,.22);addFlowChain(pl);
+        if(typeof raceFX!=='undefined')raceFX.onNearMiss?.(pl,o);
+        SFX.nearMiss?.();setToast('CLOSE PASS','teal',pl.flowChain>=2?'FLOW ×'+pl.flowChain:'',1);haptic(15);
+      }
+    }
+  }
   // item boxes / tokens
   itemBoxes.forEach(b=>{if(b.t>0){b.t-=dt;if(b.t<=0)b.mesh.visible=true;return;}
     b.star.rotation.y+=dt*1.6;b.star.rotation.x=Math.sin(game.time*1.3+b.lat)*.35;b.core.rotation.x+=dt*3;const bob=Math.sin(game.time*2.2+b.lat)*.25;orientOnTrack(b.mesh,b.u,b.lat,1.6+bob,0);b.mesh.rotateY(b.star.rotation.y);
@@ -471,7 +496,7 @@ const camState={init:false,pos:new THREE.Vector3(),look:new THREE.Vector3(),up:n
    scaled by one factor. A player who has asked their system for reduced motion keeps the
    information (the camera still follows, still looks through corners) and loses the
    vestibular noise. The media query is watched, so toggling it applies immediately. */
-const cameraComfort={motion:1};
+const cameraComfort={motion:1,preset:'chase'};
 (()=>{
   if(typeof matchMedia!=='function')return;
   const query=matchMedia('(prefers-reduced-motion: reduce)');
@@ -484,8 +509,9 @@ const CAMERA_SHAKE_METRES=.5,CAMERA_MIN_ROAD_CLEARANCE=1.05;
 // leaning into drifts, looking through corners via trackCurv, and rolling gently with the chassis lean.
 function chaseCamera(p,portrait){
   const spd=clamp(p.speed/p.maxSpeedBase,0,1.4);
-  const back=(portrait?7.9:7.0)+spd*1.0+(p.boost>0?.8:0)+camState.kick*.4;
-  const height=(portrait?3.3:2.7)+spd*.25;
+  const preset=cameraComfort.preset==='close'?{back:-1.1,height:-.35,fov:3}:cameraComfort.preset==='wide'?{back:1.6,height:.55,fov:-2}:{back:0,height:0,fov:0};
+  const back=(portrait?7.9:7.0)+preset.back+spd*1.0+(p.boost>0?.8:0)+camState.kick*.4;
+  const height=(portrait?3.3:2.7)+preset.height+spd*.25;
   const lookAhead=(portrait?4.6:5.5)+spd*.8;
   const curv=trackCurv(wrap01(p.u+0.012+spd*.012));
   // Airtime: ease back and up over a jump so the landing and the road beyond it stay in
@@ -494,7 +520,7 @@ function chaseCamera(p,portrait){
   const swing=cameraComfort.motion;
   return {back:back+air*1.1,height:height+air*.75,lookAhead:lookAhead+air*1.4,
     lookUp:(portrait?1.5:1.0)+air*.6,lookSide:clamp(curv*95,-3.5,3.5),
-    fov:66+(spd*7+camState.kick*9+(p.boost>0?5:0)+(p.drifting?p.driftTier*1.2:0))*swing+(portrait?4:0)};
+    fov:66+preset.fov+(spd*7+camState.kick*9+(p.boost>0?5:0)+(p.drifting?p.driftTier*1.2:0))*swing+(portrait?4:0)};
 }
 // Karts and the chase camera are drawn between the last two 120 Hz steps (alpha = time past the
 // latest step), so uneven step counts per display frame do not show as judder at 60/90/144 Hz.
@@ -780,7 +806,7 @@ function simStep(dt){
     const n=c>3?'':c>2?'3':c>1?'2':c>0?'1':'GO';
     if(n!==simStep.lastN){simStep.lastN=n;hud.count.textContent=n;hud.count.className=n==='GO'?'go':'';hud.count.style.opacity=n?1:0;if(hud.countmap)hud.countmap.style.opacity=n==='GO'?0:1;if(n&&n!=='GO')SFX.count();if(n==='GO'){SFX.go();setTimeout(()=>hud.count.style.opacity=0,700);
         // start boost / wheelspin judgment
-        if(p.startHold>0&&p.startHold<.9){applyBoost(p,1.0,1.3,.8);SFX.boost(2);setToast('ROCKET START','teal','',3);}else if(p.startHold>=1.6){p.wheelspin=.9;setToast('WHEELSPIN','','',3);haptic(30);}}}
+        if(p.startHold>0&&p.startHold<.9){applyBoost(p,1.0,1.3,.8);addFlowChain(p);SFX.boost(2);setToast('ROCKET START','teal','',3);}else if(p.startHold>=1.6){p.wheelspin=.9;setToast('WHEELSPIN','','',3);haptic(30);}}}
     if(c<=0){game.state='race';game.racers.forEach(r=>{if(!r.isPlayer)r.ai.throttleHold=0;});}
     else{// Power, add-on and item presses during the countdown are ignored rather than queued for GO.
       input.itemEdge=input.specialEdge=input.addonEdge=false;
@@ -840,7 +866,8 @@ addEventListener('keydown',e=>{if(typingTarget(e))return;const k=KEYS[e.code];if
   // A drift key held into the pause or results dialog must not repeat-press its focused button.
   else if(k&&(e.repeat||dialogHeldKeys.has(e.code))&&['paused','results'].includes(game.state)&&e.preventDefault)e.preventDefault();
   if(e.repeat)return;
-  if(e.code==='Escape'){if(game.state==='race'||game.state==='countdown')pause();else if(game.state==='paused')resume();}
+  if(e.code==='Escape'||e.code==='KeyP'){if(game.state==='race'||game.state==='countdown')pause();else if(game.state==='paused')resume();}
+  else if(e.code==='KeyC'){if(['race','countdown'].includes(game.state)&&window.AAA?.cycleCamera){window.AAA.cycleCamera();if(e.preventDefault)e.preventDefault();}}
   else if(e.code==='KeyR'){if(restartRace()&&e.preventDefault)e.preventDefault();}
   else if(e.code==='KeyM'){if(['race','countdown','finish','paused','results'].includes(game.state)){toggleMute();if(e.preventDefault)e.preventDefault();}}});
 addEventListener('keyup',e=>{if(KEYS[e.code]){heldKeys.delete(e.code);syncInput();if(dialogHeldKeys.delete(e.code)&&e.preventDefault)e.preventDefault();}});

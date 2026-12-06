@@ -54,7 +54,9 @@ function renderRaceScene() {
     const post=(typeof raceFX!=='undefined'&&raceFX&&raceFX.post)||RACE_POST_ZERO;
     const b=post.bloom>0?Math.min(1,post.bloom):0;
     raceBloom.strength=RACE_BLOOM_BASE.strength+b*.4;raceBloom.radius=RACE_BLOOM_BASE.radius+b*.1;raceBloom.threshold=RACE_BLOOM_BASE.threshold;
-    const u=raceGrade.uniforms;u.vignette.value=post.vignette>0?Math.min(1,post.vignette):0;u.chroma.value=post.chroma>0?Math.min(1,post.chroma):0;u.hit.value=post.hit>0?Math.min(1,post.hit):0;u.flash.value=post.flash>0?Math.min(1,post.flash):0;u.aspect.value=innerHeight>0?innerWidth/innerHeight:1.5;
+    const u=raceGrade.uniforms;
+    const noFlash=typeof document!=='undefined'&&document.body&&document.body.classList&&document.body.classList.contains('aaa-reduce-flash');
+    u.vignette.value=post.vignette>0?Math.min(1,post.vignette):0;u.chroma.value=noFlash?0:(post.chroma>0?Math.min(1,post.chroma):0);u.hit.value=post.hit>0?Math.min(1,post.hit):0;u.flash.value=noFlash?0:(post.flash>0?Math.min(1,post.flash):0);u.aspect.value=innerHeight>0?innerWidth/innerHeight:1.5;
     u.toneMappingExposure.value=renderer.toneMappingExposure;
     const toneMapping=renderer.toneMapping,encoding=renderer.outputEncoding;
     // Keep direct showroom/portrait rendering on the same display transform.

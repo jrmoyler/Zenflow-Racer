@@ -25,6 +25,17 @@ assert.equal(L.splitDelta(61.5,62),-0.5); assert.equal(L.splitDelta(62,62),0); a
 const done=new Set(); assert.equal(L.nextCheckpoint(0.3,done),0.25); done.add(0.25);
 assert.equal(L.nextCheckpoint(0.6,done),0.5); assert.equal(L.nextCheckpoint(0.1,done),null);
 
+// Camera presets, Flow Chain bounded accel bonus, Launch RPM zones, Podium
+assert.deepEqual(L.CAMERAS,['chase','close','wide']);
+assert.equal(L.nextCamera('chase'),'close'); assert.equal(L.nextCamera('close'),'wide'); assert.equal(L.nextCamera('wide'),'chase');
+assert.equal(L.flowBonus(0),1); assert.equal(L.flowBonus(1),1);
+assert.ok(Math.abs(L.flowBonus(2)-1.03)<1e-9);
+assert.ok(Math.abs(L.flowBonus(5)-1.12)<1e-9);
+assert.ok(Math.abs(L.flowBonus(99)-1.12)<1e-9,'flow bonus stays capped at +12%');
+assert.equal(L.launchZone(0),'idle'); assert.equal(L.launchZone(0.5),'sweet');
+assert.equal(L.launchZone(1.2),'warn'); assert.equal(L.launchZone(1.7),'over');
+assert.equal(L.podiumOf([1,2,3,4,5]).length,3);
+
 // Awards: fastest lap, biggest gainer, cleanest
 const awards=L.awardsFor([
  {id:'a',rank:1,bestLap:60,gridRank:5,hitsTaken:2},
@@ -39,5 +50,8 @@ const build=fs.readFileSync('scripts/build.mjs','utf8');
 assert.ok(build.includes("'aaa.js'")||build.includes('"aaa.js"')||build.includes('aaa.js'),'aaa.js in build runtime list');
 assert.ok(build.includes('aaa.css'),'aaa.css in build runtime list');
 const html=fs.readFileSync('index.html','utf8');
-for(const needle of ['aaa.css','aaa.js','data-aaa-mode="grandprix"','data-aaa-mode="timetrial"','id="aaa-results"','id="aaa-photo"','id="aaa-delta"','id="aaa-career"'])assert.ok(html.includes(needle),'index.html: '+needle);
+for(const needle of ['aaa.css','aaa.js','data-aaa-mode="grandprix"','data-aaa-mode="timetrial"','data-aaa-cam="close"','id="aaa-results"','id="aaa-photo"','id="aaa-delta"','id="aaa-career"','id="aaa-flow"','id="aaa-launch"','id="aaa-draft"','id="aaa-threat"'])assert.ok(html.includes(needle),'index.html: '+needle);
+const rfx=fs.readFileSync('racefx.js','utf8');
+assert.ok(rfx.includes('onNearMiss('),'raceFX.onNearMiss present');
+assert.ok(rfx.includes('onCombo('),'raceFX.onCombo present');
 console.log('aaa-upgrade: all assertions passed');
