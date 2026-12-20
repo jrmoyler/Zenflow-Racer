@@ -163,6 +163,7 @@ html[data-touch="on"] #tS{display:none}
 <link rel="stylesheet" href="addon-ui.css">
 <link rel="stylesheet" href="garage.css">
 <link rel="stylesheet" href="aaa.css">
+<link rel="stylesheet" href="velocity.css">
 </head>
 <body>
 <canvas id="gl" aria-label="ZenFlow racing circuit"></canvas>
@@ -170,8 +171,8 @@ html[data-touch="on"] #tS{display:none}
 <div id="loading" class="screen" aria-label="Loading ZenFlow Racer"><div class="loading-wordmark">ZENFLOW<span>RACER</span></div><div class="loading-caption">SKY RACING CHAMPIONSHIP / RACE PREPARATION</div><progress id="loading-progress" max="20" value="0" aria-label="Racers loaded"></progress><div id="loading-status" role="status">PREPARING THE CIRCUIT</div></div>
 
 <section id="title-screen" aria-label="ZenFlow Racer main menu">
-  <div class="title-stage"><div class="title-copy"><p class="eyebrow">SKY RACING CHAMPIONSHIP</p><h1>ZENFLOW<br><span>RACER</span></h1><p>Twenty divisions. Three circuits. Your racing line.</p></div>
-    <nav class="title-actions" aria-label="Main menu"><button id="title-start" aria-label="Start" disabled><span>Start</span></button><button id="title-settings" aria-label="Settings" disabled><span>Race settings</span></button></nav><details class="title-instructions"><summary>How to play</summary><p><b>Race three laps.</b> Collect items, drift through corners and use your racer’s unique power to take the lead.</p><p><b>Modes</b> · Quick Race, a three-circuit <b>Grand Prix</b> championship on points, and <b>Time Trial</b> against your own best-lap splits with a live delta. Pick a mode on the circuit screen.</p><p><b>Keyboard</b> · W / ↑ accelerate · A D / ← → steer · S / ↓ brake · Shift / Space drift, release for boost · E item · Q power · F add-on · Esc pause.</p><p><b>Touch</b> · Auto throttle is on. Drag the steering wheel and use DRIFT, ITEM, POWER and ADD-ON.</p><p><b>Gamepad</b> · Triggers drive and brake · stick steers · shoulder drifts · X item · Y power · left-stick press add-on.</p></details>
+  <div class="title-stage"><div class="title-copy"><p class="eyebrow">SKY RACING CHAMPIONSHIP</p><h1>ZENFLOW<br><span>RACER</span></h1></div>
+    <nav class="title-actions" aria-label="Main menu"><button id="title-start" aria-label="Start" disabled><span>Start race</span></button><button id="title-settings" aria-label="Settings" disabled><span>Race settings</span></button></nav><details class="title-instructions"><summary>How to play</summary><p><b>Race three laps.</b> Collect items, drift through corners and use your racer’s unique power to take the lead. Aim for cyan boost pads. Release a drift as PERFECT appears to extend your boost.</p><p><b>Modes</b> · Quick Race, a three-circuit <b>Grand Prix</b> championship on points, and <b>Time Trial</b> on a solo grid against your fastest lap ghost. Pick a mode on the circuit screen.</p><p><b>Keyboard</b> · W / ↑ accelerate · A D / ← → steer · S / ↓ brake · Shift / Space drift, release for boost · E item · Q power · F add-on · Esc pause.</p><p><b>Touch</b> · Auto throttle is on. Drag the steering wheel and use DRIFT, ITEM, POWER and ADD-ON.</p><p><b>Gamepad</b> · Triggers drive and brake · stick steers · shoulder drifts · X item · Y power · left-stick press add-on.</p></details>
   </div><p class="title-status" role="status">Preparing the starting grid…</p>
 </section>
 <div id="roster" class="screen hidden">
@@ -214,11 +215,11 @@ html[data-touch="on"] #tS{display:none}
   </div>
 </div>
 
-<section id="settings-panel" class="screen hidden" role="dialog" aria-modal="true" aria-label="Race settings"><div class="panel"><div class="panel-kicker">ZENFLOW RACER</div><h2>RACE SETTINGS</h2><p class="settings-label">CONTROLS</p><div class="race-options" aria-label="Race controls"><label><input type="checkbox" id="autothrottle"> Auto throttle</label><label><input type="checkbox" id="touchmode"> Touch controls</label><label><input type="checkbox" id="analogmode" checked> Drag steering</label><label><input type="checkbox" id="steerassist" checked> Steering assist</label><button id="fullscreen" type="button">Fullscreen ↗</button><span id="besttime" class="besttime"></span></div><p class="settings-label">RACE DIFFICULTY</p><div id="diff"><button data-d="0">SIMULATION</button><button data-d="1" class="on">STANDARD</button><button data-d="2">OVERSEER</button></div><details><summary>How to race</summary><div id="ctrlhint"><kbd>W</kbd>/<kbd>↑</kbd> throttle · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Shift</kbd>/<kbd>Space</kbd> hop then hold to drift, release for boost · <kbd>E</kbd>/<kbd>Ctrl</kbd> item · <kbd>Q</kbd> zen power · <kbd>F</kbd> add-on · <kbd>S</kbd> brake · <kbd>Esc</kbd> pause · <kbd>R</kbd> restart · <kbd>M</kbd> sound. Tuck in behind a rival for a slipstream. Touch: auto throttle; hold DRIFT on “1” for a rocket start; POWER button · Gamepad: triggers drive, LB/L1 drift, X item, Y power, RB/R1 or L3 add-on, rumble.</div></details><p class="settings-label">AAA PRESENTATION</p><div class="aaa-settings"><span>Graphics quality</span><div class="aaa-quality" role="group" aria-label="Graphics quality"><button type="button" data-aaa-quality="performance">Performance</button><button type="button" data-aaa-quality="balanced" class="on">Balanced</button><button type="button" data-aaa-quality="cinematic">Cinematic</button></div><span>Camera view (<kbd>C</kbd> in race)</span><div class="aaa-quality" role="group" aria-label="Camera view"><button type="button" data-aaa-cam="chase" class="on">Chase</button><button type="button" data-aaa-cam="close">Close</button><button type="button" data-aaa-cam="wide">Wide</button></div><label>Camera shake <input id="aaa-shake" type="range" min="0" max="1" step="0.25" value="1"></label><label>HUD size <select id="aaa-hud-size"><option value="standard">Standard</option><option value="large">Large</option></select></label><label><input type="checkbox" id="aaa-fps-toggle"> FPS + quality meter</label><label><input type="checkbox" id="aaa-flash-toggle"> Reduce screen flash</label></div><p class="settings-label">CAREER</p><p id="aaa-career">No races yet.</p><p class="settings-label">FIRST RACE</p><div class="race-options"><button id="replay-tutorial" type="button">Replay tutorial</button><span id="tutorial-state" class="besttime"></span></div><button id="settings-close" class="btn">Done</button></div></section>
+<section id="settings-panel" class="screen hidden" role="dialog" aria-modal="true" aria-label="Race settings"><div class="panel"><div class="panel-kicker">ZENFLOW RACER</div><h2>RACE SETTINGS</h2><p class="settings-label">CONTROLS</p><div class="race-options" aria-label="Race controls"><label><input type="checkbox" id="autothrottle"> Auto throttle</label><label><input type="checkbox" id="touchmode"> Touch controls</label><label><input type="checkbox" id="analogmode" checked> Drag steering</label><label><input type="checkbox" id="steerassist" checked> Steering assist</label><button id="fullscreen" type="button">Fullscreen ↗</button><span id="besttime" class="besttime"></span></div><p class="settings-label">RACE DIFFICULTY</p><div id="diff"><button data-d="0">SIMULATION</button><button data-d="1" class="on">STANDARD</button><button data-d="2">OVERSEER</button></div><details><summary>How to race</summary><div id="ctrlhint"><kbd>W</kbd>/<kbd>↑</kbd> throttle · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Shift</kbd>/<kbd>Space</kbd> hop then hold to drift, release for boost · <kbd>E</kbd>/<kbd>Ctrl</kbd> item · <kbd>Q</kbd> zen power · <kbd>F</kbd> add-on · <kbd>S</kbd> brake · <kbd>Esc</kbd> pause · <kbd>R</kbd> restart · <kbd>M</kbd> sound. Tuck in behind a rival for a slipstream. Touch: auto throttle; hold DRIFT on “1” for a rocket start; POWER button · Gamepad: triggers drive, LB/L1 drift, X item, Y power, RB/R1 or L3 add-on, rumble.</div></details><p class="settings-label">SOUND &amp; DISPLAY</p><div class="aaa-settings"><span>Graphics quality</span><div class="aaa-quality" role="group" aria-label="Graphics quality"><button type="button" data-aaa-quality="performance">Performance</button><button type="button" data-aaa-quality="balanced" class="on">Balanced</button><button type="button" data-aaa-quality="cinematic">Cinematic</button></div><span>Camera view (<kbd>C</kbd> in race)</span><div class="aaa-quality" role="group" aria-label="Camera view"><button type="button" data-aaa-cam="chase" class="on">Chase</button><button type="button" data-aaa-cam="close">Close</button><button type="button" data-aaa-cam="wide">Wide</button></div><label>Race music <input id="race-music" type="range" min="0" max="1" step="0.1" value="0.6"></label><label><input type="checkbox" id="ghost-toggle" checked> Time Trial ghost</label><label>Camera shake <input id="aaa-shake" type="range" min="0" max="1" step="0.25" value="1"></label><label>HUD size <select id="aaa-hud-size"><option value="standard">Standard</option><option value="large">Large</option></select></label><label><input type="checkbox" id="aaa-fps-toggle"> FPS + quality meter</label><label><input type="checkbox" id="aaa-flash-toggle"> Reduce screen flash</label></div><p class="settings-label">CAREER</p><p id="aaa-career">No races yet.</p><p class="settings-label">FIRST RACE</p><div class="race-options"><button id="replay-tutorial" type="button">Replay tutorial</button><span id="tutorial-state" class="besttime"></span></div><button id="settings-close" class="btn">Done</button></div></section>
 
 <div id="hud" class="hidden">
   <div class="race-brand">ZENFLOW<span>RACER</span><small id="race-map-name">Cherry Blossom Skyway</small></div>
-  <div id="ranks"></div>
+  <div id="ranks"></div><div id="lap-clock"></div>
   <div id="timer" class="mono">00:00.00</div>
   <div id="aaa-mode-badge" hidden></div><div id="aaa-delta" class="aaa-delta" hidden aria-live="polite"></div><div id="aaa-fps" hidden></div>
   <div id="aaa-flow" class="aaa-flow" hidden aria-live="off"><span class="aaa-flow-tag">FLOW</span><b id="aaa-flow-val">×2</b><i class="aaa-flow-bar"><b id="aaa-flow-fill"></b></i></div>
@@ -274,6 +275,8 @@ html[data-touch="on"] #tS{display:none}
 <script src="natural-world.js"></script>
 <script src="audience-data.js"></script>
 <script src="audience.js"></script>
+<script src="festival-data.js"></script>
+<script src="festival.js"></script>
 <script src="world.js"></script>
 <script src="immersion.js"></script>
 <script src="postfx.js"></script>
@@ -294,6 +297,7 @@ html[data-touch="on"] #tS{display:none}
 <script src="economy.js"></script>
 <script src="progression.js"></script>
 <script src="onboarding.js"></script>
+<script src="ghost.js"></script>
 <script src="game.js"></script>
 <script src="reconstruction-review.js"></script>
 <script src="title-attract.js"></script>
@@ -302,7 +306,17 @@ html[data-touch="on"] #tS{display:none}
 <script src="addon-ui.js"></script>
 <script src="garage-preview.js"></script>
 <script src="garage.js"></script>
-<div id="aaa-photo-hint" hidden>PHOTO MODE · Click or press Esc to return</div>
+<dialog id="photo-studio" aria-label="Photo mode">
+  <div class="photo-controls">
+    <output></output>
+    <button type="button" id="photo-out" aria-label="Zoom out">−</button>
+    <button type="button" id="photo-in" aria-label="Zoom in">+</button>
+    <button type="button" id="photo-reset">Reset</button>
+    <button type="button" id="photo-save">Save PNG</button>
+    <button type="button" id="photo-close">Back</button>
+  </div>
+</dialog>
+<script src="photo.js"></script>
 <script src="aaa.js"></script>
 <script src="pwa.js" defer></script>
 </body>

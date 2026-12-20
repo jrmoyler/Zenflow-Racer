@@ -9,22 +9,49 @@
     document.getElementById('selected-name').textContent=d.name;
     document.getElementById('selected-code').textContent=d.code+' · '+d.role;
     document.getElementById('selected-stats').innerHTML=d.stats.map((v,i)=>'<div class="selected-stat"><div class="stat-label"><span>'+STAT_NAMES[i]+'</span><span>'+v*2+'/10</span></div><i><b style="width:'+v*20+'%"></b></i></div>').join('');
-    card.scrollIntoView?.({inline:'center',block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+    // Centre the card horizontally without scrolling the entire setup screen.
+    if(grid.clientWidth)grid.scrollTo({left:card.offsetLeft-grid.offsetLeft-(grid.clientWidth-card.offsetWidth)/2,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
     animate('#selected-stats b',{scaleX:[.65,1],duration:240,ease:'outQuad'});
     animate('.preview-caption',{translateY:[6,0],duration:240,ease:'outQuad'});
   }
+  // A synchronous readback for every racer used to block the entire title and
+  // every map change. Draw only visible cards and yield between GPU readbacks.
+  const pending=new Set();
+  let scheduled=false;
+  function paintNext(){
+    scheduled=false;
+    if(document.body.classList.contains('title-open')||grid.hidden||!grid.offsetWidth)return;
+    const bounds=grid.getBoundingClientRect();
+    for(const card of pending){
+      pending.delete(card);
+      const rect=card.getBoundingClientRect();
+      if(rect.right<bounds.left-140||rect.left>bounds.right+140)continue;
+      const slot=card.querySelector('.portrait');
+      const key=activeMap.id+'-'+equippedKartTier(ROSTER[+card.dataset.i].id);
+      if(slot.dataset.key===key&&slot.childElementCount)continue;
+      const result=window.renderDirectorPortrait?.(ROSTER[+card.dataset.i]);
+      if(result instanceof HTMLElement){slot.replaceChildren(result);slot.dataset.key=key;}
+      break;
+    }
+    if(pending.size)schedulePaint();
+  }
+  function schedulePaint(){
+    if(!scheduled){scheduled=true;requestAnimationFrame(paintNext);}
+  }
   function addPortraits(){
     grid.querySelectorAll('.card').forEach(card=>{
-      let slot=card.querySelector('.portrait');if(!slot){slot=document.createElement('div');slot.className='portrait';slot.setAttribute('aria-hidden','true');card.prepend(slot);}
-      const mapId=typeof activeMap!=='undefined'?activeMap.id:'';
-      if(slot.childElementCount&&slot.dataset.map===mapId)return;
-      slot.replaceChildren();slot.dataset.map=mapId;
-      if(typeof window.renderDirectorPortrait==='function'){
-        const result=window.renderDirectorPortrait(ROSTER[Number(card.dataset.i)],Number(card.dataset.i));
-        if(result instanceof HTMLElement)slot.appendChild(result);
+      if(!card.querySelector('.portrait')){
+        const slot=document.createElement('div');slot.className='portrait';
+        slot.setAttribute('aria-hidden','true');card.prepend(slot);
       }
+      pending.add(card);
     });
+    schedulePaint();
   }
+  grid.addEventListener('scroll',addPortraits,{passive:true});
+  window.addEventListener('resize',addPortraits);
+  window.addEventListener('karttierready',addPortraits);
+  window.addEventListener('garagechange',addPortraits);
   const step=(direction)=>{const cards=[...grid.querySelectorAll('.card')];if(!cards.length)return;const current=cards.findIndex(c=>c.classList.contains('sel'));const next=cards[(current+direction+cards.length)%cards.length];next.click();next.focus({preventScroll:true});};
   document.getElementById('dir-prev')?.addEventListener('click',()=>step(-1));
   document.getElementById('dir-next')?.addEventListener('click',()=>step(1));
@@ -41,12 +68,14 @@
   const enter=()=>{
     const next=!document.body.classList.contains('title-open')&&!rosterScreen.classList.contains('hidden');
     if(next&&!visible){
+      addPortraits();
       animate('#roster .head',{translateY:[-10,0],duration:250,ease:'outQuad'});
       animate('.race-panel',{translateY:[12,0],duration:300,ease:'outQuad'});
       animate('#grid',{translateY:[16,0],duration:350,ease:'outQuad'});
     }
     visible=next;
   };
+  new MutationObserver(addPortraits).observe(grid,{attributes:true,attributeFilter:['hidden']});
   const entryObserver=new MutationObserver(enter);
   entryObserver.observe(rosterScreen,{attributes:true,attributeFilter:['class']});
   entryObserver.observe(document.body,{attributes:true,attributeFilter:['class']});
@@ -108,7 +137,7 @@
  };
  document.querySelectorAll('[data-map]').forEach(button=>button.addEventListener('click',()=>{
    if(typeof chooseMap!=='function'||raceSetup.step!=='map'||!raceSetup.racerConfirmed)return;
-   transitionScene(mapName(button).toUpperCase(),()=>{if(chooseMap(button.dataset.map)!==false){if(selectMap(button.dataset.map))miniBounds=null;raceSetup.mapConfirmed=true;syncMap(button.dataset.map);document.getElementById('go').disabled=false;document.getElementById('map-prompt').textContent=selected.name+' · '+mapName(button)+' · Ready';document.getElementById('go').focus({preventScroll:true});}},{cinematic:'circuit',sub:descriptions[button.dataset.map]});
+   transitionScene(mapName(button).toUpperCase(),()=>{if(chooseMap(button.dataset.map)!==false){if(selectMap(button.dataset.map))miniBounds=null;raceSetup.mapConfirmed=true;syncMap(button.dataset.map);document.getElementById('go').disabled=false;document.getElementById('map-prompt').textContent=selected.name+' · '+mapName(button)+' · Ready';document.getElementById('go').focus({preventScroll:false});}},{cinematic:'circuit',sub:descriptions[button.dataset.map]});
  }));
  window.addEventListener('mapselect',event=>syncMap(event.detail.id));
  syncMap(typeof chosenMapId==='string'?chosenMapId:'cherry');

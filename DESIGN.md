@@ -21,3 +21,15 @@ Twenty selectable divisions retain twelve-kart race grids. A compact Loadout act
 Racer hands are constrained to the steering rim after the additive clips, with the original sleeve geometry bending and shoulder attachment retained. Victory and spinout can intentionally release grips. Loaded karts receive contact shadows and two batched cockpit assemblies. Skies use animated cloud layers and tiered shader cost (desktop/mobile/LOWFX), with dimensional horizon ridges and landmark foundations.
 
 The three commissioned circuit-card illustrations in `assets/map-cards/` are explicitly embedded in the selection menu at the user's request. This is an exception to the previous menu-art restriction: reference sheets remain excluded from runtime, and all racing scenery stays playable 3D. Track-outline canvases still trace the actual circuit spline. The equipment dock appears before the showroom and remains available in both character and circuit setup; one bonus power is saved per division.
+
+## Velocity Festival
+The opening shot puts the selected racer in the foreground. A slanted ink and ivory
+wordmark panel uses the existing Rajdhani face at 52–114px, tightly tracked and
+italic, with a coral racing stripe and checkerboard motif. Keep a single obvious
+start action, secondary race settings and expandable driving notes. Keep the
+live circuit visible on small screens. Race timing uses fixed-width numerals,
+cyan for personal pace and boost cues, and explicit text for the perfect release.
+Time Trial compares lap splits and the saved ghost, without rival positions.
+Photo controls frame a paused kart and can disappear for a clean capture.
+Verify keyboard, touch-sized controls, reduced motion, desktop, compact landscape,
+portrait, a live lap crossing, a saved replay and a clean return from photo mode.

@@ -33,5 +33,5 @@ for index,name in enumerate(['stratified-limestone','weathered-basalt','river-st
     assets.append({'name':name,'positions':positions,'normals':normals,'uv':uv,'triangles':len(obj.data.loop_triangles)})
     obj.location.x=index*3.5
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(root,'.tools/natural-stones.blend'))
-with open(os.path.join(root,'natural-stone-data.js'),'w') as f:f.write('/* Blender 4.5 export: tools/author-natural-stones.py */\nconst NATURAL_STONE_DATA='+json.dumps(assets,separators=(',',':'))+';\n')
+with open(os.path.join(root,'natural-stone-data.js'),'w') as f:f.write('/* Blender '+bpy.app.version_string+' export: tools/author-natural-stones.py */\nconst NATURAL_STONE_DATA='+json.dumps(assets,separators=(',',':'))+';\n')
 print('EXPORTED',[(a['name'],a['triangles']) for a in assets])

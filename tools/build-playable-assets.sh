@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # Art build only. Vercel ships committed GLBs and never downloads/runs Blender.
-blender_bin="${ZENFLOW_BLENDER:-$PWD/.tools/blender-4.5.0-linux-x64/blender}"
+blender_bin="${ZENFLOW_BLENDER:-$PWD/.tools/blender-5.3.1-linux-x64/blender}"
 if [[ ! -x "$blender_bin" ]]; then bash tools/setup-blender.sh; fi
 if [[ ! -d .tools/gltf-tools/node_modules/@gltf-transform/functions ]]; then
   npm install --prefix .tools/gltf-tools @gltf-transform/core@4.2.1 @gltf-transform/functions@4.2.1 @gltf-transform/extensions@4.2.1

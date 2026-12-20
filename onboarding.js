@@ -18,7 +18,7 @@ const ONBOARDING_STEPS = [
  {id:'steer',title:'Steer',keys:'A D / ← →',touch:'Drag the steering wheel',pad:'Left stick',
   hint:'Aim for the inside of the corner.',patience:9,done:s=>s.steering},
  {id:'drift',title:'Drift for a boost',keys:'Shift / Space',touch:'Hold DRIFT',pad:'LB / L1',
-  hint:'Hold through the corner, release for a boost.',patience:16,done:s=>s.drifting||s.driftTier>0},
+  hint:'Release when PERFECT appears for a longer boost.',patience:16,done:s=>s.drifting||s.driftTier>0},
  {id:'item',title:'Use an item',keys:'E',touch:'ITEM',pad:'X',
   hint:'Drive through an item box, then fire what you pick up.',patience:22,done:s=>s.itemsUsed>0},
  {id:'special',title:'Your signature power',keys:'Q',touch:'POWER',pad:'Y',

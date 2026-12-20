@@ -904,7 +904,7 @@ function audioInit(){
   let C;
   try{
     C=new AudioCtor();
-    const master=C.createGain();master.gain.value=AUDIO.on?.42:0;
+    const master=C.createGain();master.gain.value=AUDIO.on&&!document.hidden&&game.state!=='paused' ? AUDIO_MIX.master : 0;
     // A safety limiter keeps stacked pickups, engine and collisions comfortable.
     const limiter=C.createDynamicsCompressor();limiter.threshold.value=-12;limiter.knee.value=12;limiter.ratio.value=6;limiter.attack.value=.003;limiter.release.value=.18;
     master.connect(limiter);limiter.connect(C.destination);
@@ -923,9 +923,11 @@ function audioInit(){
       const gain=C.createGain();gain.gain.value=volume;source.connect(filter);filter.connect(gain);gain.connect(bus.ambience);source.start();return {gain,filter};
     };
     const drift=noise('bandpass',1800,0),wind=noise('lowpass',400,0);
-    // Constant crowd and air bed. It is deliberately the quietest thing in the mix.
-    noise('bandpass',600,.015,.5);
-    Object.assign(AUDIO,{ctx:C,master,bus,osc,engGain:eng,lp,noiseGain:drift.gain,noiseBP:drift.filter,windGain:wind.gain});
+    const crowd=noise('bandpass',790,0,.5);
+    const rivals=[-1,1].map(side=>makeRivalMotor(C,bus.engine,side));
+    const score=makeScore(C,bus.ambience,buf);
+    Object.assign(AUDIO,{ctx:C,master,bus,osc,engGain:eng,lp,noiseGain:drift.gain,noiseBP:drift.filter,windGain:wind.gain,
+      windFilter:wind.filter,crowd:crowd.gain,noiseBuffer:buf,score,rivals,gear:0,shiftUntil:0});
     if(C.state==='suspended')C.resume().catch(()=>{});
   }catch(error){if(C)C.close().catch(()=>{});AUDIO.ctx=null;AUDIO.failed=true;}
 }
@@ -942,24 +944,45 @@ function audioDuck(kind){
   }
   return true;
 }
-function tone(f,dur,type='sine',vol=.25,slide=0,delay=0,bus='sfx'){
+function routeCue(gain,bus,side){
+  const output=AUDIO.bus[bus]||AUDIO.master;
+  const pan=side&&AUDIO.ctx.createStereoPanner?.();
+  if(pan){
+    pan.pan.value=clamp(side,-.88,.88);
+    gain.connect(pan);
+    pan.connect(output);
+  }else gain.connect(output);
+  return pan||null;
+}
+function tone(f,dur,type='sine',vol=.25,slide=0,delay=0,bus='sfx',side=0){
   if(!audioAllowed())return;
   const C=AUDIO.ctx,o=C.createOscillator(),g=C.createGain(),start=C.currentTime+Math.max(0,delay);dur=Math.max(.03,dur);
   o.type=type;o.frequency.setValueAtTime(Math.max(20,f),start);
   if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(20,f+slide),start+dur);
   g.gain.setValueAtTime(0,start);g.gain.linearRampToValueAtTime(vol,start+.012);g.gain.exponentialRampToValueAtTime(.0001,start+dur);
-  o.connect(g);g.connect((AUDIO.bus&&AUDIO.bus[bus])||AUDIO.master);AUDIO.voices++;
-  o.onended=()=>{o.disconnect();g.disconnect();AUDIO.voices=Math.max(0,AUDIO.voices-1);};
+  o.connect(g);const pan=routeCue(g,bus,side);AUDIO.voices++;
+  o.onended=()=>{o.disconnect();g.disconnect();pan?.disconnect();AUDIO.voices=Math.max(0,AUDIO.voices-1);};
   o.start(start);o.stop(start+dur+.03);
 }
-function noiseHit(dur=.25,vol=.5,f=300,bus='sfx'){
+// Draw a slice of the existing noise bed. Impacts no longer allocate and fill
+// thousands of samples on the render thread during crowded collisions.
+function noiseHit(dur=.25,vol=.5,f=300,bus='sfx',side=0){
   if(!audioAllowed())return;
-  const C=AUDIO.ctx,b=C.createBuffer(1,Math.max(1,Math.floor(C.sampleRate*dur)),C.sampleRate),d=b.getChannelData(0);
-  for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length);
-  const source=C.createBufferSource();source.buffer=b;
+  const C=AUDIO.ctx,t=C.currentTime,source=C.createBufferSource();
+  source.buffer=AUDIO.noiseBuffer;
   const filter=C.createBiquadFilter();filter.type='lowpass';filter.frequency.value=f;
-  const gain=C.createGain();gain.gain.value=vol;source.connect(filter);filter.connect(gain);gain.connect((AUDIO.bus&&AUDIO.bus[bus])||AUDIO.master);AUDIO.voices++;
-  source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect();AUDIO.voices=Math.max(0,AUDIO.voices-1);};source.start();
+  const gain=C.createGain();
+  gain.gain.setValueAtTime(0,t);
+  gain.gain.linearRampToValueAtTime(vol,t+.004);
+  gain.gain.linearRampToValueAtTime(0,t+dur);
+  source.connect(filter);filter.connect(gain);
+  const pan=routeCue(gain,bus,side);
+  AUDIO.voices++;
+  source.onended=()=>{
+    source.disconnect();filter.disconnect();gain.disconnect();pan?.disconnect();
+    AUDIO.voices=Math.max(0,AUDIO.voices-1);
+  };
+  source.start(t,Math.random()*Math.max(0,source.buffer.length/C.sampleRate-dur),dur);
 }
 // Visibility events are synchronous even when animation frames stop in a hidden tab.
 document.addEventListener('visibilitychange',()=>{if(!AUDIO.master)return;const t=AUDIO.ctx.currentTime;AUDIO.master.gain.cancelScheduledValues(t);AUDIO.master.gain.setValueAtTime(0,t);});
@@ -976,20 +999,197 @@ const SFX={
   pulse:()=>{audioDuck('power');tone(90,1.2,'sine',.5,900);noiseHit(.9,.3,800);},
   lap:()=>{[0,4,7,12].forEach((s,i)=>tone(440*Math.pow(2,s/12),.25,'triangle',.2,0,i*.09));},
   finish:()=>{audioDuck('finish');[0,4,7,12,16,19,24].forEach((s,i)=>tone(330*Math.pow(2,s/12),.5,'triangle',.22,0,i*.11));},
-  wall:()=>noiseHit(.15,.35,900),
+  wall:()=>{
+    const side=Math.sign(game.player?.lat||0);
+    noiseHit(.19,.4,1200,'sfx',side);
+    tone(118,.15,'triangle',.16,-68,0,'sfx',side);
+  },
   ui:()=>tone(1000,.06,'square',.08,0,0,'ui'),
   nearMiss:()=>{tone(920,.08,'sine',.14,420);tone(1480,.1,'triangle',.09,280,.03);},
   combo:(lvl=2)=>{const base=520+Math.min(5,lvl)*95;tone(base,.09,'triangle',.14,120);tone(base*1.5,.11,'sine',.09,180,.04);},
-  warn:()=>tone(880,.07,'square',.1,-120,0,'ui'),
+  warn:()=>{
+    const p=game.player;
+    const m=p&&typeof aiIncomingMissile==='function'&&aiIncomingMissile(p,38,4.5);
+    const side=m?(m.lat-p.lat)/4:0;
+    tone(880,.08,'triangle',.22,-120,0,'ui',side);
+    tone(1175,.09,'triangle',.18,-80,.085,'ui',side);
+  },
 };
-function audioUpdate(dt,player,rms){ if(!AUDIO.ctx||AUDIO.ctx.state==='closed')return;const C=AUDIO.ctx;const t=C.currentTime;
-  const on=AUDIO.on&&!document.hidden&&game.state!=='paused';AUDIO.master.gain.setTargetAtTime(on?AUDIO_MIX.master:0,t,.04);
-  const racing=game.state==='race'||game.state==='countdown'||game.state==='finish';
-  const spd=player?player.speed:0,max=player?player.maxSpeed:40;const r=clamp(spd/Math.max(1,max),0,1.3);
-  const gear=Math.floor(r*3.999),gr=(r*4)%1;const f=70+gr*95+gear*18+(player&&player.boost>0?40:0);
-  AUDIO.osc[0].frequency.setTargetAtTime(f,t,.05);AUDIO.osc[1].frequency.setTargetAtTime(f*1.005,t,.05);AUDIO.osc[2].frequency.setTargetAtTime(f*.5,t,.05);
-  AUDIO.lp.frequency.setTargetAtTime(500+r*1800+(player&&player.throttle?300:0),t,.08);
-  AUDIO.engGain.gain.setTargetAtTime(racing?.09+r*.05:0,t,.1);
-  AUDIO.noiseGain.gain.setTargetAtTime(racing&&player&&player.drifting?.10+player.driftTier*.03:0,t,.06);AUDIO.noiseBP.frequency.setTargetAtTime(1200+r*1200,t,.1);
-  AUDIO.windGain.gain.setTargetAtTime(racing?r*r*.10+(player&&player.boost>0?.12:0):0,t,.15);
+// An audio-clock sequencer. Five reusable voices play a short phrase on each
+// circuit. A moving bass and kick establish the pulse, with hats at speed and
+// an answering fifth during a flow chain or on the last lap.
+const RACE_SCORES={
+  cherry:    {bpm:128,root:73.42,bass:[0,-3,-5,-7],lead:[12,19,21,24,26,24,21,19],wave:'sine'},
+  stormforge:{bpm:142,root:65.41,bass:[0, 3,-2,-5],lead:[12,15,19,22,19,15,24,19],wave:'triangle'},
+  canopy:    {bpm:118,root:82.41,bass:[0,-5,-7,-2],lead:[16,19,23,26,24,23,19,16],wave:'sine'}
+};
+function raceMusicLevel(){
+  return typeof saved!=='undefined'&&Number.isFinite(saved.raceMusic)?clamp(saved.raceMusic,0,1):.6;
+}
+document.addEventListener('DOMContentLoaded',()=>{
+  const slider=document.getElementById?.('race-music');
+  if(!slider)return;
+  slider.value=String(raceMusicLevel());
+  slider.addEventListener('input',()=>{saved.raceMusic=clamp(+slider.value,0,1);});
+  slider.addEventListener('change',()=>persist());
+});
+
+function makeScore(C,ambience,buffer){
+  const gain=C.createGain();
+  gain.gain.value=0;
+  gain.connect(ambience);
+  function voice(type){
+    const g=C.createGain();
+    g.gain.value=0;
+    g.connect(gain);
+    if(type==='hat'){
+      const src=C.createBufferSource(),hp=C.createBiquadFilter();
+      src.buffer=buffer;src.loop=true;
+      hp.type='highpass';hp.frequency.value=7000;
+      src.connect(hp);hp.connect(g);src.start();
+      return {amp:g.gain};
+    }
+    const o=C.createOscillator();
+    o.type=type;o.connect(g);o.start();
+    return {amp:g.gain,pitch:o.frequency,osc:o};
+  }
+  return {gain,voices:[voice('sine'),voice('triangle'),voice('sine'),voice('triangle'),voice('hat')],
+    step:0,next:0,playing:false,song:null};
+}
+function scoreNote(v,t,f,peak,len,end){
+  if(v.pitch){
+    v.pitch.setValueAtTime(f,t);
+    if(end)v.pitch.exponentialRampToValueAtTime(end,t+len*.72);
+  }
+  v.amp.setValueAtTime(0,t);
+  v.amp.linearRampToValueAtTime(peak,t+.005);
+  v.amp.exponentialRampToValueAtTime(.0001,t+len);
+  v.amp.setValueAtTime(0,t+len+.002);
+}
+function updateScore(t,p,pace,enabled){
+  const score=AUDIO.score,volume=enabled?raceMusicLevel():0;
+  const song=RACE_SCORES[typeof activeMap!=='undefined'&&activeMap?.id]||RACE_SCORES.cherry;
+  if(!volume||song!==score.song){
+    if(score.playing){
+      for(const v of score.voices){
+        v.pitch?.cancelScheduledValues(t);
+        v.amp.cancelScheduledValues(t);
+        v.amp.setTargetAtTime(0,t,.012);
+      }
+      score.gain.gain.setTargetAtTime(0,t,.02);
+      score.playing=false;
+    }
+    if(song!==score.song||game.state==='countdown'||game.state==='finish')score.step=0;
+    if(!volume)return;
+  }
+  const [kick,bass,lead,answer,hat]=score.voices;
+  if(!score.playing){
+    score.next=t+.025;
+    score.playing=true;
+    score.song=song;
+    lead.osc.type=song.wave;
+  }
+  const finalLap=p.lap===game.laps&&game.laps>0;
+  const strong=finalLap||p.flowChain>=2;
+  const tick=30/(song.bpm+(finalLap?8:0));
+  score.gain.gain.setTargetAtTime(volume*(.68+.32*Math.min(1,pace)),t,.09);
+  // Skip missed eighths on a stalled render frame. Never replay a backlog.
+  if(score.next<t){
+    const missed=Math.ceil((t-score.next)/tick);
+    score.step+=missed;
+    score.next+=missed*tick;
+  }
+  while(score.next<t+.2){
+    const at=score.next,i=score.step%8,bar=Math.floor(score.step/8)%8;
+    const root=song.root*Math.pow(2,song.bass[bar%4]/12);
+    const f=2*root*Math.pow(2,song.lead[bar<4?i:7-i]/12);
+    if(i%2===0)scoreNote(kick,at,148,.39,.18,43);
+    if(i===0||i===3||i===4||i===6)scoreNote(bass,at+.018,i===6?root*1.5:root,.23,tick*.88);
+    if(i%2===1&&pace>.4)scoreNote(hat,at,0,.055,i===7 ? .1 : .06);
+    if(i===0||i===3||i===5||(strong&&i===7))scoreNote(lead,at,f,.18,tick*(i===7 ? .85 : 1.7));
+    if(strong&&(i===2||i===6))scoreNote(answer,at,f*1.5,.082,tick*.94);
+    score.next+=tick;
+    score.step++;
+  }
+}
+
+// One motor on either side, assigned to the closest kart on that side.
+// Neither a large field nor a replay allocates additional Web Audio nodes.
+function makeRivalMotor(C,bus,side){
+  const motor=C.createOscillator(),gain=C.createGain(),pan=C.createStereoPanner?.();
+  motor.type='triangle';gain.gain.value=0;motor.connect(gain);
+  if(pan){gain.connect(pan);pan.connect(bus);}else gain.connect(bus);
+  motor.start();
+  return {motor,gain,pan,side};
+}
+function updateRivalMotor(channel,t,p,enabled){
+  let closest=null,d2=22*22,along=0,across=0;
+  if(enabled&&game.racers&&typeof du_dist==='function'){
+    for(const r of game.racers){
+      if(r===p||r.finished||r.phase>0)continue;
+      const x=r.lat-p.lat;
+      if((x<0?-1:1)!==channel.side)continue;
+      const z=du_dist(p.u,r.u),sq=x*x+z*z;
+      if(sq<d2){closest=r;d2=sq;along=z;across=x;}
+    }
+  }
+  if(!closest){channel.gain.gain.setTargetAtTime(0,t,.06);return;}
+  const distance=Math.sqrt(d2+1);
+  const closing=(p.speed-closest.speed)*along/distance;
+  const pitch=(92+Math.abs(closest.speed)*3.6)*(1+clamp(closing/160,-.23,.23));
+  const passing=clamp(Math.abs(p.speed-closest.speed)/18,0,1);
+  const level=(.048+.08*passing)*(1-distance/23);
+  channel.gain.gain.setTargetAtTime(level,t,.035);
+  channel.motor.frequency.setTargetAtTime(pitch,t,.032);
+  channel.pan?.pan.setTargetAtTime(clamp(across/distance,-.94,.94),t,.04);
+}
+
+function audioUpdate(dt,player){
+  if(!AUDIO.ctx||AUDIO.ctx.state==='closed')return;
+  const t=AUDIO.ctx.currentTime;
+  const on=AUDIO.on&&!document.hidden&&game.state!=='paused';
+  AUDIO.master.gain.setTargetAtTime(on?AUDIO_MIX.master:0,t,.025);
+  const driving=on&&player&&game.state==='race';
+  const grid=on&&player&&game.state==='countdown';
+  const active=driving||grid;
+  const speed=active?Math.abs(player.speed):0;
+  const pace=active?clamp(speed/Math.max(1,player.maxSpeedBase||player.maxSpeed),0,1.5):0;
+  updateScore(t,player,pace,driving);
+  for(const channel of AUDIO.rivals)updateRivalMotor(channel,t,player,driving);
+
+  // Leave space between the upshift and downshift thresholds. The old modulo
+  // rev counter jumped between idle and redline at every speed boundary.
+  const previous=AUDIO.gear;
+  if(!player||game.state!=='race'||player.speed<0)AUDIO.gear=0;
+  else if(driving){
+    while(AUDIO.gear<4&&pace>(AUDIO.gear+1)*.215)AUDIO.gear++;
+    while(AUDIO.gear>0&&pace<AUDIO.gear*.215-.045)AUDIO.gear--;
+  }
+  if(driving&&AUDIO.gear===previous+1&&player.throttle){
+    AUDIO.shiftUntil=t+.085;
+    tone(112,.1,'triangle',.12,-55);
+  }
+  const shifting=driving&&t<AUDIO.shiftUntil;
+  const load=driving&&player.throttle&&!shifting;
+  const charge=grid?clamp((player.startHold||0)/.8,0,1):0;
+  const boost=driving&&player.boost>0;
+  const slip=driving&&player.slipOn;
+  const wheelspin=driving&&player.wheelspin>0;
+  const rev=clamp((pace-.215*AUDIO.gear)/.215,0,1.3);
+  const base=64+18*AUDIO.gear+rev*73+charge*95+(boost?30:0)+(wheelspin?80:0);
+  const weight=player?.div?.stats?.[3]||3;
+  const f=base*(1+(3-weight)*.038)*(1+.013*Math.sin(t*49));
+  AUDIO.osc[0].frequency.setTargetAtTime(f,t,.035);
+  AUDIO.osc[1].frequency.setTargetAtTime(f*1.004,t,.048);
+  AUDIO.osc[2].frequency.setTargetAtTime(f*.5,t,.05);
+  AUDIO.lp.frequency.setTargetAtTime(370+pace*780+(load?640:0)+charge*1050,t,.055);
+  AUDIO.engGain.gain.setTargetAtTime(active?(shifting ? .036 : .064+pace*.022+(load ? .025 : 0)+charge*.04):0,t,.03);
+  const skid=driving&&(player.drifting||wheelspin||player.spin>0);
+  AUDIO.noiseGain.gain.setTargetAtTime(skid ? .10+(player.driftTier||0)*.03:0,t,.06);
+  AUDIO.noiseBP.frequency.setTargetAtTime(1050+pace*1150,t,.08);
+  AUDIO.windGain.gain.setTargetAtTime(driving?(pace*pace*.11+(boost ? .09 : 0))*(slip ? .42 : 1):0,t,.09);
+  AUDIO.windFilter.frequency.setTargetAtTime(380+pace*460+(boost?560:0),t,.1);
+  const line=driving?Math.abs(player.u||0):0;
+  const crowd=driving?clamp(1-Math.min(line,Math.abs(1-line))*35,0,1):0;
+  AUDIO.crowd.gain.setTargetAtTime(active ? .013+crowd*.09:0,t,.15);
 }

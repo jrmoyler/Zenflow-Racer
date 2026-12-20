@@ -2,15 +2,26 @@
 
 Reference-driven floating-island arcade racer with three selectable circuits, twenty distinct division chassis, twenty signature powers, 24 equippable add-ons, and six items. See [abilities](docs/abilities.md), [verification](docs/upgrade-verification.md) and the original visual references in references/.
 
+## Velocity Festival
+
+[See the in-game captures and test results](docs/velocity/README.md).
+
+- **Perfect Drift** gives an extra 0.20 seconds of boost. Hold through the corner and release within a quarter second of a clean tier change. Cross a cyan pad at 8 m/s or faster to accelerate. Each of the 15 pads recharges for your next lap.
+- **Time Trial** gives you a solo circuit, consistent Signal Burst pickups and a cyan replay of your fastest lap. The clock compares each quarter against your best complete lap. Records stay on this device, separate from pack races. Turn ghost playback off in Race Settings. Earn career credits and wins in Quick Race or Grand Prix.
+- **Grand Prix** keeps the same rivals between rounds. To resume an unfinished series, choose the same driver and difficulty and select the next circuit shown in the mode description. Starting a different Grand Prix replaces the current one. You can practice in either other mode without losing the series.
+- **Photo Mode** pauses the action. Drag or use the arrow keys to orbit. Zoom with the wheel or the plus and minus buttons. Save PNG exports only the scene. On a controller use the left stick, bumpers, A to save and B to return.
+- **Presentation** adds circuit-specific aircraft, new road markings, reactive engine audio, directional pass cues and adaptive music. Adjust the music in Race Settings. Reduced motion and Performance mode omit the flyover.
+- **Blender** runs offline. On Linux x64, run `bash tools/setup-blender.sh` then `npm run blender:festival` to rebuild the aircraft and its runtime mesh data. The generated project stays in `.tools/skylark.blend`.
+
 ## AAA upgrade (v2.0)
 - **Grand Prix** — a championship over all three circuits with F1-style points (25 for a win), live standings on the results screen, a champion decision after round three, and progress saved on the device so a championship survives a reload. Grand Prix titles are counted in Race Settings → Career.
 - **Time Trial + live timing** — quarter-lap split checkpoints compare against your stored best-lap splits for that circuit/racer/difficulty and show a green/red delta in-race; a best lap banks new splits. Race awards (Fastest Lap, Top Overtaker, Cleanest Race) are handed out on every results screen.
 - **AAA presentation settings** — Graphics quality (Performance drops the bloom chain and caps resolution, Balanced keeps shipped defaults, Cinematic raises the pixel-ratio cap and rebuilds HDR bloom), camera-shake slider layered on the reduced-motion comfort scale, large-HUD option, FPS + quality meter, and a reduce-flash option.
-- **Photo mode** — from the pause menu, hides all HUD chrome over the frozen race for clean screenshots; click or Esc returns.
+- **Photo mode** — open from the pause menu to frame your kart, save a PNG and return with Back or Esc.
 - Pure championship/timing logic lives in `aaa.js` (`AAALogic`) and is covered by `tests/aaa-upgrade.cjs`; the module ships in the offline build like every other runtime file.
 
 ## Play
-Start from the illustrated title menu. Choose Select Division to pick a director, circuit, and difficulty, then Enter Race. The character select shows the selected director's actual race chassis on a 360° holographic turntable: it turns continuously, can be dragged to spin, and the arrow buttons or keyboard arrows step through the roster. Twelve directors compete across three complete laps. Hop then hold to drift and release for a surge boost; tuck in behind rivals for a slipstream; collect tokens and items. Results list best lap and gap to the leader; Next Circuit cycles the three maps.
+Start from the live 3D title menu. Choose Select Division to pick a director, circuit, and difficulty, then Enter Race. The character select shows the selected director's actual race chassis on a 360° holographic turntable: it turns continuously, can be dragged to spin, and the arrow buttons or keyboard arrows step through the roster. Twelve directors compete across three complete laps. Hop then hold to drift and release for a surge boost; tuck in behind rivals for a slipstream; collect tokens and items. Results list best lap and gap to the leader; Next Circuit cycles the three maps.
 
 - Keyboard: W/Up accelerate, S/Down brake/reverse, A/D or arrows steer, Shift/Space drift, E/Ctrl use item, Q director power, Escape pause, R restart (pause/results), M sound.
 - Touch: automatic acceleration; steering, brake, drift, item and POWER buttons; vibration on hits where supported. Touch controls can also be enabled manually.
@@ -55,31 +66,31 @@ Browser checked: director selection, desktop layout, 390×844 portrait and 844×
 
 Anime.js 4.2.2 animates menus and simulation-timed contact effects. Three.js r128 stays pinned to preserve original renderer compatibility; EffectComposer, UnrealBloomPass and final gamma conversion are vendored. Distinct power effects use pooled instancing and analytic shader motion informed by the Zukan Arena effect implementation.
 
-Blender 4.5.0 is an optional offline art/review tool; run `bash tools/setup-blender.sh` on Linux to install a portable copy. The img2threejs skill assessment and gated reconstruction evidence are retained in `.img2threejs/vehicle`. These tools are not included in the browser bundle and are not run on Vercel.
+Blender 5.3.1 is an optional offline art/review tool; run `bash tools/setup-blender.sh` on Linux to install a portable copy. The img2threejs skill assessment and gated reconstruction evidence are retained in `.img2threejs/vehicle`. These tools are not included in the browser bundle and are not run on Vercel.
 
 ## Reference art edition
 
-All nine approved source images are retained in `references/art/`; optimized runtime artwork lives in `assets/art/`. The title screen uses the approved image with real accessible controls, and the six HUD item illustrations use the original atlas. The Circuit Library shows the kart and power reference sheets.
+All nine approved source images are retained in `references/art/`; optimized runtime artwork lives in `assets/art/`. The title screen now uses the live 3D grid with accessible controls, and the six HUD item illustrations use the original atlas. The Circuit Library shows the kart and power reference sheets.
 
 - Cherry Blossom Skyway: floating gardens, temples, waterfall islands, banked anti-gravity segment.
 - Nexus Stormforge: separate technical circuit, animated turbines, foundries, cranes and ribbed hangar.
 - Vital Canopy Run: separate flowing circuit, conservatories, vine tunnel, ancient tree and turquoise sea.
 
-The actual race uses Three.js geometry with twelve distinct chassis. The images are visual targets; procedural scenery and shaders are not pixel-identical to the rendered concept art. Canvas compatibility mode is a simpler renderer for devices without WebGL.
+Quick Race and Grand Prix use twelve of the twenty division chassis on each grid. The images are visual targets; procedural scenery and shaders are not pixel-identical to the rendered concept art. Canvas compatibility mode is a simpler renderer for devices without WebGL.
 
 `npm run verify` includes gameplay/effect regression tests, build/offline checks, and real Three.js geometry/lifecycle checks across all maps and karts. See [docs/reference-review.md](docs/reference-review.md) for visual review and environment limitations.
 
 ## Blender chassis workflow
 
-Blender 4.5.0 (installed by `bash tools/setup-blender.sh` into the gitignored `.tools/`) is the animation authoring tool for the twelve division karts. `npm run blender:karts` runs the whole reproducible pipeline headlessly:
+Blender 5.3.1 (installed by `bash tools/setup-blender.sh` into the gitignored `.tools/`) is the animation authoring tool for all twenty division karts. `npm run blender:karts` runs the whole reproducible pipeline headlessly:
 
 1. `node tools/export-kart-rig.cjs` walks the real `buildKart()` hierarchy for every ROSTER division (with today's `vehicles.js` rig: `body` > `pilot` > `torso`/`head`/`arm-l`/`arm-r`, `steering-wheel`, `exhaust-l/r`, `wheel-*` > `spin`, ...) and writes per-kart JSON (node tree, local transforms, local-space meshes, PBR material parameters) to `.tools/kart-rig/`. Three `(x,y,z)` maps to Blender `(x,-z,y)`.
-2. `tools/build-kart-rig-blender.py` rebuilds the twelve rigs in Blender (Empties for Groups, meshes with Principled BSDF materials, emission for glow parts, alpha for the pilot) in a 4x3 grid of named collections; contract nodes missing from an in-progress rig get placeholder Empties.
+2. `tools/build-kart-rig-blender.py` rebuilds the twenty rigs in Blender (Empties for Groups, meshes with Principled BSDF materials, emission for glow parts, alpha for the pilot) in a grid of named collections; contract nodes missing from an in-progress rig get placeholder Empties.
 3. `tools/author-kart-clips.py` authors one slotted Action per clip on the named nodes with real Blender keyframes (Bezier/SINE/BACK/BOUNCE easing, anticipation, overshoot, secondary motion, cyclic loops): `idle`, `drive`, `drift`, `boost`, `spinout`, `hit`, `victory`, `defeat`.
 4. `tools/export-kart-clips.py` samples the f-curves at 30 fps into additive rest-relative deltas, converts back to the kart's Three frame (with a coordinate round-trip self-check), simplifies redundant keys and writes `kart-clips.js`, which `vehicles.js` layers onto the procedural pose per racer state. The file is plain script so the offline cache precaches it.
 5. `tools/render-karts-blender.sh` renders `docs/kart-review/` (a lit three-quarter still per kart and an eight-frame contact sheet per clip). EEVEE is attempted first; on this GPU-less host Blender aborts without EGL, so the driver falls back per process to Cycles CPU with denoising, which is what produced the committed images.
 
-Blender 4.5.0 ran successfully headless in this implementation environment (see `docs/kart-review/README.md` and `render-manifest.json` for the engine, samples and timings). The renders are geometry and animation evidence, not WebGL-identical shading. The older `tools/export-kart-meshes.cjs` / `tools/import-karts-blender.py` pair still exports a flattened world-space mesh lineup for material review. `tests/kart-clips-regression.cjs` guards the generated clip file against the rig contract.
+The earlier review captures were rendered with Blender 4.5.0 (see `docs/kart-review/README.md` and `render-manifest.json` for the engine, samples and timings). The renders are geometry and animation evidence, not WebGL-identical shading. The older `tools/export-kart-meshes.cjs` / `tools/import-karts-blender.py` pair still exports a flattened world-space mesh lineup for material review. `tests/kart-clips-regression.cjs` guards the generated clip file against the rig contract.
 
 ## Chassis tiers
 
