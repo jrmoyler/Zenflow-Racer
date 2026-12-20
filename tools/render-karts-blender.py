@@ -3,7 +3,7 @@
     blender --background .tools/zenflow-karts.blend --python-exit-code 1 \
         --python tools/render-karts-blender.py -- .tools/zenflow-karts.blend docs/kart-review ENGINE MODE [samples] [format]
 
-ENGINE  BLENDER_EEVEE_NEXT | CYCLES | BLENDER_WORKBENCH   (tools/render-karts-blender.sh tries EEVEE and
+ENGINE  BLENDER_EEVEE | CYCLES | BLENDER_WORKBENCH   (tools/render-karts-blender.sh tries EEVEE and
         falls back per process, because a missing GPU/EGL context aborts Blender instead of raising).
 MODE    lineup  one 640x480 three-quarter-front still per kart, three-point lit, dark navy backdrop
         sheets  one 1280x480 contact sheet (4x2 evenly spaced frames) per clip for the ZenFlow kart
@@ -42,7 +42,7 @@ if engine == 'CYCLES':
     scene.cycles.glossy_bounces = 3
     scene.cycles.transparent_max_bounces = 4
     scene.cycles.caustics_reflective = scene.cycles.caustics_refractive = False
-elif engine == 'BLENDER_EEVEE_NEXT':
+elif engine == 'BLENDER_EEVEE':
     scene.eevee.taa_render_samples = max(16, samples)
 scene.render.resolution_percentage = 100
 scene.render.film_transparent = False

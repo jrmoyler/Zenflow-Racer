@@ -1,6 +1,6 @@
 // Premium immersion layer: weather, water, landmarks, pulsing rails, mist.
 // Built into `world` so selectMap() disposes GPU resources with the rest of the circuit.
-const IMMERSION={weather:null,hero:null,flash:0,sea:null,birds:null,lanterns:null,mist:null};
+const IMMERSION={guidance:null,weather:null,hero:null,flash:0,sea:null,birds:null,lanterns:null,mist:null};
 const _imM=new THREE.Matrix4(),_imE=new THREE.Euler(),_imQ=new THREE.Quaternion(),_imP=new THREE.Vector3(),_imS=new THREE.Vector3(1,1,1);
 function createImmersionWater(map,kind){
   const sea=kind==='sea',storm=map.id==='stormforge';
@@ -77,21 +77,52 @@ function buildImmersionWeather(){
   world.add(points);
   IMMERSION.weather={points,pos,vel,count,floor:activeMap.id==='stormforge'?-8:2,ceil:activeMap.id==='stormforge'?48:36,rnd:immersionRand(4401)};
 }
+// Recessed route lights live on the inside face of the barrier, above the
+// rumble strips. Amber arrows mark the *outside* of a tight bend. The signal
+// is calculated once from signed track curvature in the local road frame.
 function buildImmersionRails(){
   if(typeof buildRibbon!=='function')return;
-  const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,
-    uniforms:{time:zenWorldTime,color:{value:new THREE.Color(activeMap.edge)}},
-    vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec2 vUv;uniform float time;uniform vec3 color;
-void main(){float pulse=.35+.65*sin(vUv.y*14.-time*3.2);float edge=smoothstep(0.,.25,vUv.x)*smoothstep(0.,.25,1.-vUv.x);
-gl_FragColor=vec4(color,pulse*edge*.55);
-#include <tonemapping_fragment>
-#include <encodings_fragment>
+  const guidance=IMMERSION.guidance={value:0};
+  const mat=new THREE.ShaderMaterial({side:THREE.DoubleSide,fog:true,
+    uniforms:{...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),time:guidance,color:{value:new THREE.Color(activeMap.edge).convertSRGBToLinear()}},
+    vertexShader:`attribute float corner;
+varying float vCorner;
+varying vec2 vUv;
+#include <fog_pars_vertex>
+void main(){
+  vUv=uv;vCorner=corner;
+  vec4 mvPosition=modelViewMatrix*vec4(position,1.);
+  gl_Position=projectionMatrix*mvPosition;
+  #include <fog_vertex>
+}`,
+    fragmentShader:`varying vec2 vUv;varying float vCorner;uniform float time;uniform vec3 color;
+#include <fog_pars_fragment>
+void main(){
+  float edge=abs(vUv.x*2.-1.);
+  float arrow=fract(vUv.y*3.+edge*.25);
+  float stripe=smoothstep(.15,.20,arrow)*(1.-smoothstep(.50,.55,arrow));
+  float line=1.-smoothstep(.09,.19,edge);
+  float pulse=.5+.5*sin(6.2831853*(vUv.y*.25-time*.48));
+  vec3 guide=mix(color,vec3(1.45,.36,.018),vCorner);
+  float level=mix(.52*line,stripe,vCorner);
+  float distanceFade=1.-smoothstep(24.,85.,1./gl_FragCoord.w);
+  vec3 signal=guide*(.048+level*(.67+.5*pulse)*distanceFade);
+  gl_FragColor=vec4(vec3(.009,.014,.023)+signal,1.);
+  #include <tonemapping_fragment>
+  #include <encodings_fragment>
+  #include <fog_fragment>
 }`});
-  const W=typeof TRACK_W==='number'?TRACK_W/2:7;
-  for(const side of[-1,1]){
-    const mesh=buildRibbon([[side*(W-.55),.058],[side*(W-.18),.058]].sort((a,b)=>a[0]-b[0]),mat);
-    mesh.userData.dynamic=true;mesh.name='immersion-rail';world.add(mesh);
+  const repeats=Math.max(4,Math.round(track.len/24)*4);
+  for(const side of [-1,1]){
+    const wall=side*(TRACK_W/2+.30);
+    const mesh=buildRibbon([[wall,.23],[wall,.91]],mat,null,track.len/repeats);
+    const corners=new Float32Array((N_SAMP+1)*2);
+    for(let i=0;i<=N_SAMP;i++){
+      const severity=Math.max(0,Math.min(1,(-side*track.curv[i]-.008)*60));
+      corners[2*i]=corners[2*i+1]=severity;
+    }
+    mesh.geometry.setAttribute('corner',new THREE.BufferAttribute(corners,1));
+    mesh.name='immersion-rail';mesh.userData.dynamic=true;world.add(mesh);
   }
 }
 function buildImmersionMist(){
@@ -227,6 +258,8 @@ function buildImmersion(){
 }
 function updateImmersion(dt){
   const w=IMMERSION.weather;
+  const quiet=(globalThis.AAA?.state.reduceFlash)||(typeof cameraComfort!=='undefined'&&cameraComfort.motion<=.25);
+  if(IMMERSION.guidance&&!quiet)IMMERSION.guidance.value+=dt;
   if(w){
     const pos=w.pos,vel=w.vel,rnd=w.rnd||Math.random;
     for(let i=0;i<w.count;i++){
@@ -238,12 +271,13 @@ function updateImmersion(dt){
   }
   if(activeMap.id==='stormforge'&&typeof hemi!=='undefined'){
     IMMERSION.flash=Math.max(0,IMMERSION.flash-dt*2.2);
-    if((w&&w.rnd?w.rnd():Math.random())<dt*.12)IMMERSION.flash=1;
+    if(quiet)IMMERSION.flash=0;
+    else if((w&&w.rnd?w.rnd():Math.random())<dt*.12)IMMERSION.flash=1;
     hemi.intensity=.58+IMMERSION.flash*.65;
   }
   const lanterns=IMMERSION.lanterns;
   if(lanterns&&typeof zenWorldTime!=='undefined'){
-    const pulse=.72+.28*Math.sin((zenWorldTime.value||0)*2.4);
+    const pulse=quiet?1:.72+.28*Math.sin((zenWorldTime.value||0)*2.4);
     lanterns.mat.color.copy(lanterns.base).multiplyScalar(pulse);
   }
   const mist=IMMERSION.mist;

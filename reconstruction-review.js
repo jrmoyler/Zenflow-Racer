@@ -34,7 +34,7 @@ function renderReconstructionReview(){
    game.racers=ROSTER.slice(0,3).map((d,i)=>{const racer=new Racer(d,i===0,i);racer.rank=i+1;racer.finished=true;racer.finishTime=90+i*2;racer.bestLap=30;racer.lap=3;return racer;});
    game.player=game.racers[0];game.newBest=false;game.pbDelta=null;showResults();r.scene=scene;
   }else if(r.mode==='map'){
-   if(!MAPS.some(m=>m.id===r.asset))r.asset='cherry';selectMap(r.asset);buildPickups();
+   if(!MAPS.some(m=>m.id===r.asset))r.asset='cherry';selectMap(r.asset);
    const moment=/^extension-[123]$/.test(r.view)?Number(r.view.slice(-1))-1:-1;
    const u=moment>=0?(world.userData.extensionLandmarks?.[moment]?.u||.045)-.009:r.view==='rear'?.55:r.view==='side'?.32:.045;
    trackPoint(u,0,4,camera.position);const target=trackPoint(u+.025,0,2,new THREE.Vector3());camera.lookAt(target);if(r.view==='sun'){camera.position.set(25,25,20);camera.lookAt(camera.position.clone().addScaledVector(SOLAR_DIRECTION,100));}

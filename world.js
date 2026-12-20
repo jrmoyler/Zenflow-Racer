@@ -57,8 +57,12 @@ float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(ha
 float cloud(vec2 p){float n=0.;float a=.55;for(int i=0;i<SKY_CLOUD_OCTAVES;i++){n+=a*noise(p);p=mat2(1.6,-1.2,1.2,1.6)*p+vec2(13.2,7.8);a*=.48;}return n*SKY_NOISE_SCALE;}
 void main(){
 vec3 d=normalize(direction),sunDir=normalize(solarDirection);
-float h=smoothstep(-.10,.85,d.y);vec3 sky=mix(skyHorizon,skyTop,h);
-sky=mix(skyHorizon*.76,sky,smoothstep(-.55,.04,d.y));
+// The map registry stores display swatches. Work in linear light here,
+// before atmospheric scatter and the renderer's final display transform.
+vec3 zenith=skyTop*skyTop*.72;
+vec3 horizon=skyHorizon*skyHorizon*.86;
+float h=smoothstep(-.06,.62,d.y);vec3 sky=mix(horizon,zenith,h);
+sky=mix(horizon*.76,sky,smoothstep(-.55,.04,d.y));
 float mu=max(0.,dot(d,sunDir));
 // Finite solar disc, limb darkening and forward Mie scattering. Angular radius
 // is art-directed to .55 degrees to remain legible on phones; no camera-facing mesh.
@@ -83,8 +87,8 @@ float illumination=clamp((lower-cloud(plane*1.3+wind+sunDir.xz*.12))*5.+.58,.08,
 #else
 float illumination=clamp(.82-density*.32+mu*.12,.08,1.);
 #endif
-vec3 shadow=mix(vec3(.59,.65,.79),vec3(.24,.30,.41),storm);
-vec3 lit=mix(vec3(1.,.94,.89),vec3(.72,.75,.80),storm);
+vec3 shadow=mix(zenith*.65+vec3(.048,.052,.086),vec3(.056,.085,.16),storm);
+vec3 lit=mix(horizon*.5+vec3(.47,.38,.38),vec3(.48,.43,.42),storm);
 vec3 clouds=mix(shadow,lit,illumination);
 float lining=pow(max(0.,1.-abs(density-.42)*2.),3.)*pow(mu,5.);
 clouds+=vec3(1.,.82,.60)*lining*.48*(1.-storm*.7);
@@ -92,12 +96,12 @@ float opticalDepth=(density*3.2+high*1.4)*mask*(1.+storm);
 float transmission=exp(-opticalDepth);
 sky=sky*transmission+clouds*(1.-transmission);
 // Atmospheric scattering unifies the cloud banks and modeled horizon.
-sky=mix(sky,skyHorizon,(1.-smoothstep(-.08,.15,d.y))*.38);
+sky=mix(sky,horizon,(1.-smoothstep(-.08,.15,d.y))*.38);
 gl_FragColor=vec4(sky,1.);
 #include <tonemapping_fragment>
 #include <encodings_fragment>
 }`});
-  const dome=new THREE.Mesh(new THREE.SphereGeometry(1100,36,18),mat);dome.name="solar-atmosphere";dome.frustumCulled=false;
+  const dome=new THREE.Mesh(new THREE.SphereGeometry(1100,36,18),mat);dome.name="solar-atmosphere";dome.frustumCulled=false;dome.renderOrder=900; // shade only sky pixels left after opaque scenery
   dome.onBeforeRender=(_renderer,_scene,view)=>{dome.position.copy(view.position);dome.updateMatrixWorld();};scene.add(dome);
   if(!FALLBACK_GRAPHICS){refreshMapEnvironment=()=>{scene.environment=createSurfaceEnvironment(renderer,activeMap);};refreshMapEnvironment();}
   return mat;
@@ -207,27 +211,72 @@ const world=new THREE.Group();scene.add(world);
 function buildTrackMeshes(){
   const W=TRACK_W/2;
   // Lighting is balanced so the lavender road, grass and liveries keep their saturation after ACES.
-  const road=new THREE.MeshPhysicalMaterial({color:activeMap.road,map:TEX.roadDetail||null,roughnessMap:TEX.roadRoughness||null,bumpMap:TEX.roadHeight||TEX.roadDetail||null,bumpScale:.045,roughness:.83,metalness:.06,clearcoat:.18,clearcoatRoughness:.55,envMapIntensity:.85,side:THREE.DoubleSide});
+  const road=new THREE.MeshPhysicalMaterial({color:new THREE.Color(activeMap.road).convertSRGBToLinear().multiplyScalar(.46),map:TEX.roadDetail||null,roughnessMap:TEX.roadRoughness||null,bumpMap:TEX.roadHeight||TEX.roadDetail||null,bumpScale:.045,roughness:.83,metalness:.06,clearcoat:.12,clearcoatRoughness:.55,envMapIntensity:.39,side:THREE.DoubleSide});
   if(typeof applyRoadSurface==='function')applyRoadSurface(road,activeMap); // world-space macro wear + wet film (shared, all circuits)
   world.add(buildRibbon([[-W,0],[-W*.5,.015],[0,.025],[W*.5,.015],[W,0]],road,null,12));
   const under=new THREE.MeshStandardMaterial({color:activeMap.id==='canopy'?0xd3dfd9:0x697087,roughness:.34,metalness:.5,side:THREE.DoubleSide});
   world.add(buildRibbon([[-W-.5,-.12],[-W-.3,-.85],[W+.3,-.85],[W+.5,-.12]],under));
   const decal=m=>typeof decalMaterial==='function'?decalMaterial(m):m; // road paint must not z-fight the deck at range
-  const cyan=decal(new THREE.MeshBasicMaterial({color:activeMap.edge})),pink=new THREE.MeshBasicMaterial({color:activeMap.trim});
+  const cyan=decal(new THREE.MeshBasicMaterial({color:new THREE.Color(activeMap.edge).convertSRGBToLinear().multiplyScalar(.68)}));
+  const pink=new THREE.MeshBasicMaterial({color:new THREE.Color(activeMap.trim).convertSRGBToLinear()});
+  const paint=decal(new THREE.MeshBasicMaterial({color:0x799192}));
+  const rail=new THREE.MeshStandardMaterial({color:activeMap.id==='cherry'?0x221937:activeMap.id==='canopy'?0x123431:0x171f31,roughness:.58,metalness:.44,side:THREE.DoubleSide});
   for(const side of[-1,1]){
     world.add(buildRibbon([[side*(W-.25),.035],[side*(W-.05),.035]].sort((a,b)=>a[0]-b[0]),cyan));
     world.add(buildRibbon([[side*(W+.02),-.08],[side*(W+.48),-.08]].sort((a,b)=>a[0]-b[0]),pink));
-    world.add(buildRibbon([[side*2.1,.042],[side*2.27,.042]].sort((a,b)=>a[0]-b[0]),cyan));
-    const glow=decal(new THREE.MeshBasicMaterial({color:0x26e9ff,transparent:true,opacity:.1,depthWrite:false}));
-    world.add(buildRibbon([[side*1.8,.047],[side*2.6,.047]].sort((a,b)=>a[0]-b[0]),glow));
-    world.add(buildWall(side*(W+.32),.1,1.05,new THREE.MeshStandardMaterial({color:activeMap.id==='cherry'?0x4a3a55:activeMap.id==='canopy'?0xd2dfc8:0x788496,roughness:.67,metalness:.24,side:THREE.DoubleSide})));
+    // The interrupted paint creates a speed reference and leaves room for
+    // tyre scuffs. Split on samples so lane edges cannot clip banked road.
+    world.add(buildRibbon([[side*2.1,.042],[side*2.2,.042]].sort((a,b)=>a[0]-b[0]),paint,i=>i%12<5));
+    world.add(buildRibbon([[side*(W+.22),-.08],[side*(W+.32),.14],[side*(W+.32),1.05]],rail));
     world.add(buildRibbon([[side*(W+.22),1.05],[side*(W+.43),1.05]].sort((a,b)=>a[0]-b[0]),cyan));
   }
   const finish=decal(new THREE.MeshStandardMaterial({map:TEX.finish,roughness:.5,emissive:0x8899cc,emissiveIntensity:.3}));
   world.add(buildRibbon([[-W,.052],[W,.052]],finish,i=>i<8,2));
-  // Flush luminous flow pads are outside the center driving lane and are not barriers.
-  const pad=decal(new THREE.MeshBasicMaterial({color:0xa9ffff}));
-  for(let k=0;k<15;k++){const u=k/15+.02,side=k%2?1:-1;world.add(buildRibbon([[side*3.5,.055],[side*5.2,.055]].sort((a,b)=>a[0]-b[0]),pad,i=>Math.abs(i/N_SAMP-u)<.0018));}
+  buildFlowPadDecks();
+}
+
+// The race and renderer share dimensions even on banked roads. Tessellate along
+// the racing surface instead of laying rigid planes across a turning deck. The
+// entire set is a single vertex-coloured draw, also readable in Canvas mode.
+function buildFlowPadDecks(){
+  if(typeof FLOW_PADS==='undefined')return; // standalone world inspectors
+  const position=[],color=[],indices=[],pt=new THREE.Vector3();
+  const graphite=new THREE.Color(.012,.024,.055),ice=new THREE.Color(.76,1.45,1.6);
+  const edge=new THREE.Color(.012,.87,1.15),gold=new THREE.Color(1.65,.55,.045);
+  for(const pad of FLOW_PADS){
+    const vertex=(x,z,h,c)=>{
+      trackPoint(pad.u+z/track.len,pad.lat+x,h,pt);
+      position.push(pt.x,pt.y,pt.z);color.push(c.r,c.g,c.b);
+    };
+    // A strip runs across the pad, optionally slanting the ends of a chevron.
+    const strip=(a,b,start,end,h,c,slope=0)=>{
+      const i=position.length/3;
+      vertex(a,start,h,c);vertex(b,start+slope,h,c);
+      vertex(a,end,h,c);vertex(b,end+slope,h,c);
+      indices.push(i,i+1,i+2,i+1,i+3,i+2);
+    };
+    for(let j=0;j<8;j++){
+      const z=-2.4+j*.6;
+      strip(-1.1,1.1,z,z+.6,.072,graphite);
+      for(const side of [-1,1]){
+        const x=side*.985;
+        strip(x-.06,x+.06,z+.025,z+.55,.09,j%4===0?gold:edge);
+      }
+    }
+    for(let j=0;j<3;j++){
+      const z=-2.1+j*1.4;
+      strip(-.81,0,z,z+.59,.10,ice,.59);
+      strip(0,.81,z+.59,z+1.18,.10,ice,-.59);
+      strip(-.81,0,z-.18,z-.07,.10,edge,.59);
+      strip(0,.81,z+.41,z+.52,.10,edge,-.59);
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(position,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(color,3));
+  g.setIndex(indices);g.computeVertexNormals();
+  const mat=new THREE.MeshBasicMaterial({vertexColors:true,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
+  const pads=new THREE.Mesh(g,mat);pads.name='flow-pad-decks';world.add(pads);
 }
 
 // ---------- Environment kit ----------
@@ -261,7 +310,7 @@ function starGeo(size=1,depth=.25){ // Collective 4-point diamond star
   const g=new THREE.ExtrudeGeometry(s,{depth,bevelEnabled:true,bevelThickness:.05,bevelSize:.04,bevelSegments:2});g.center();return g;}
 
 function buildEnvironment(){
-  const random=mulberry(7943),cliffMat=new THREE.MeshStandardMaterial({vertexColors:true,map:TEX.cliffColor||null,bumpMap:TEX.cliffHeight||null,bumpScale:.26,roughness:.93,metalness:0,flatShading:false});
+  const random=mulberry(7943),cliffMat=new THREE.MeshStandardMaterial({vertexColors:true,map:TEX.cliffColor||null,bumpMap:TEX.cliffHeight||null,bumpScale:.09,roughness:.93,metalness:0,flatShading:false});
   const cherry=activeMap.id==='cherry'; // cherry: deeper sanctuary values so scenery sits below kart liveries
   const grassMat=new THREE.MeshStandardMaterial({color:cherry?0x93a67f:0xc8e2ac,map:TEX.mossColor||null,bumpMap:TEX.groundHeight||null,bumpScale:.07,vertexColors:true,roughness:.94});
   const barkMat=new THREE.MeshStandardMaterial({color:cherry?0x4b302d:0xbba59b,map:TEX.barkColor||null,bumpMap:TEX.barkColor||null,bumpScale:.12,roughness:.86});
@@ -284,7 +333,7 @@ function buildEnvironment(){
       const strata=(Math.sin(t*45+a*2+seed)*.028+Math.sin(t*83+a*5)*.012+Math.sin(t*17+seed)*.055)*Math.sin(t*Math.PI);
       const rr=r*(.025+taper*(rim+flute*Math.sin(t*Math.PI)+strata));
       p.push(Math.cos(a)*rr+Math.sin(t*4)*r*.08,-depth*t,Math.sin(a)*rr*.83);
-      c.setHex(j<2?(cherry?0x566a50:0x728c67):activeMap.id==='canopy'?0xb5b6a1:cherry?0x7d728c:0xabb0c3).multiplyScalar(cherry?.62+.38*(1-t):.8+.2*(1-t));colors.push(c.r,c.g,c.b);uv.push(k/segments*4,t*3);
+      c.setHex(j<2?(cherry?0x566a50:0x728c67):activeMap.id==='canopy'?0xb5b6a1:cherry?0x7d728c:0xabb0c3).multiplyScalar(cherry?.62+.38*(1-t):.8+.2*(1-t));colors.push(c.r,c.g,c.b);uv.push(k/segments*2+seed*.13,t*1.5+seed*.17+.033*Math.sin(3*a+seed));
       if(j<levels&&k<segments){const n=j*(segments+1)+k,m=n+segments+1;idx.push(n,n+1,m,n+1,m+1,m);}
     }
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();return g;
@@ -294,12 +343,14 @@ function buildEnvironment(){
   function blossomSprayGeometry(){
     const rnd=mulberry(8841),positions=[],colors=[],color=new THREE.Color(),v=new THREE.Vector3();
     // Deep rose to crimson with a few pale highlights; lower sprays sit in their own shade.
-    const count=MOBILEFX?330:590,palette=[0xd46a9a,0xb8467b,0x972d5f,0xe897ba,0x7a2249];
+    // Trade subpixel petals for larger overlapping blossoms at lower
+    // resolutions. Preserve the area and colour of each crown.
+    const count=LOWFX?135:MOBILEFX?255:590,palette=[0xd46a9a,0xb8467b,0x972d5f,0xe897ba,0x7a2249];
     for(let i=0;i<count;i++){
       const branch=i%6,a=branch*Math.PI/3,az=rnd()*Math.PI*2,rad=Math.pow(rnd(),.45);
       const center=new THREE.Vector3(Math.cos(a)*2.65+Math.cos(az)*rad*1.55,2.35+branch*.14+(rnd()-.5)*1.6,Math.sin(a)*2.05+Math.sin(az)*rad*1.3);
       const rotation=new THREE.Quaternion().setFromEuler(new THREE.Euler((rnd()-.5)*2,az,(rnd()-.5)*2));
-      const radius=.15+rnd()*.11;color.setHex(palette[Math.floor(rnd()*palette.length)]).multiplyScalar((.8+rnd()*.22)*(.7+.3*Math.min(1,Math.max(0,(center.y-1.2)/3))));
+      const radius=(.15+rnd()*.11)*(LOWFX?1.95:MOBILEFX?1.4:1);color.setHex(palette[Math.floor(rnd()*palette.length)]).multiplyScalar((.8+rnd()*.22)*(.7+.3*Math.min(1,Math.max(0,(center.y-1.2)/3))));
       for(let petal=0;petal<5;petal++){
         const angle=petal*Math.PI*.4,cs=Math.cos(angle),sn=Math.sin(angle),length=radius*(.85+rnd()*.35),width=length*.62;
         const base=[0,0,0],left=[cs*length*.58-sn*width,sn*length*.58+cs*width,.018],tip=[cs*length*1.5,sn*length*1.5,.045],right=[cs*length*.58+sn*width,sn*length*.58-cs*width,.018];
@@ -312,7 +363,7 @@ function buildEnvironment(){
   const blossomMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.75,side:THREE.DoubleSide});
   // Bending branch network, shared across trees; blossom canopies sit on branch tips.
   const branchGeos=[];
-  function branch(points,radius){branchGeos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),radius<.09?4:9,radius,radius<.09?4:6,false));}
+  function branch(points,radius){branchGeos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),radius<.09?(LOWFX||MOBILEFX?2:4):(LOWFX||MOBILEFX?6:9),radius,radius<.09?(LOWFX||MOBILEFX?3:4):6,false));}
   branch([[0,0,0],[.4,2,.1],[-.1,4,.1],[.5,6,0]],.3);
   for(let j=0;j<6;j++){const a=j*Math.PI/3;branch([[.1,2.2+j*.25,0],[Math.cos(a)*1.3,4+j*.18,Math.sin(a)],[Math.cos(a)*2.6,5.5+j*.2,Math.sin(a)*2]],.12);
     for(let k=0;k<5;k++){const b=a+(k-2)*.35;const start=[Math.cos(a)*1.8,4.8+j*.15,Math.sin(a)*1.4],end=[Math.cos(b)*(2.7+k*.17),5.5+j*.14+(k%3)*.45,Math.sin(b)*(2.25+k*.12)];branch([start,[(start[0]+end[0])*.5,(start[1]+end[1])*.5+.25,(start[2]+end[2])*.5],end],.038+k*.005);}
@@ -357,7 +408,7 @@ function buildEnvironment(){
     // Irregular pale stepping stones on the moss, grouped around the pond.
     const stones=[];for(let k=0;k<8;k++){const g=rockGeo(n*19+k);g.scale(.8,.18,.65);g.translate(island.x+Math.cos(k*.4)*island.r*.5,island.y+.15,island.z+Math.sin(k*.4)*island.r*.38);stones.push(g);}const stoneGeo=mergeGeos(stones);stones.forEach(g=>g.dispose());world.add(new THREE.Mesh(stoneGeo,stoneMat));
   });
-  function instanceTrees(spots,isBonsai){if(!spots.length)return;const can=new THREE.InstancedMesh(isBonsai?greenGeo:pinkGeo,isBonsai?pinkMat:blossomMat,spots.length),tr=new THREE.InstancedMesh(trunk,barkMat,spots.length),matrix=new THREE.Matrix4(),q=new THREE.Quaternion(),axis=new THREE.Vector3(0,1,0);spots.forEach((s,i)=>{q.setFromAxisAngle(axis,s.rot);matrix.compose(new THREE.Vector3(s.x,s.y,s.z),q,new THREE.Vector3(s.s,s.s*(isBonsai?.72:1),s.s));tr.setMatrixAt(i,matrix);matrix.compose(new THREE.Vector3(s.x,s.y+s.s*(isBonsai?2.6:3.6),s.z),q,new THREE.Vector3(s.s*(isBonsai?1.25:1),s.s*(isBonsai?.38:1),s.s));can.setMatrixAt(i,matrix);if(cherry&&!isBonsai){const tone=.74+((i*37)%11)/11*.26;can.setColorAt(i,new THREE.Color(tone,tone*(.94+((i*13)%5)*.015),tone));}});can.geometry.userData.wind=true;can.castShadow=true;tr.castShadow=true;world.add(can,tr);}
+  function instanceTrees(spots,isBonsai){if(!spots.length)return;const can=new THREE.InstancedMesh(isBonsai?greenGeo:pinkGeo,isBonsai?pinkMat:blossomMat,spots.length),tr=new THREE.InstancedMesh(trunk,barkMat,spots.length),matrix=new THREE.Matrix4(),q=new THREE.Quaternion(),axis=new THREE.Vector3(0,1,0);spots.forEach((s,i)=>{q.setFromAxisAngle(axis,s.rot);matrix.compose(new THREE.Vector3(s.x,s.y,s.z),q,new THREE.Vector3(s.s,s.s*(isBonsai?.72:1),s.s));tr.setMatrixAt(i,matrix);matrix.compose(new THREE.Vector3(s.x,s.y+s.s*(isBonsai?2.6:3.6),s.z),q,new THREE.Vector3(s.s*(isBonsai?1.25:1),s.s*(isBonsai?.38:1),s.s));can.setMatrixAt(i,matrix);if(cherry&&!isBonsai){const tone=.74+((i*37)%11)/11*.26;can.setColorAt(i,new THREE.Color(tone,tone*(.94+((i*13)%5)*.015),tone));}});can.geometry.userData.wind=true;can.userData.staticPlanting=tr.userData.staticPlanting=true;can.castShadow=true;tr.castShadow=true;world.add(can,tr);}
   // Planted terraces frame the road at driver height. No vegetation enters the lanes.
   for(let k=0;k<50;k++){
     const u=k/50+.009;if(trackAG(u)>.15||(cherry&&k%3===2))continue; // cherry: sparser, set-back planters keep the road edge calm
@@ -386,7 +437,70 @@ function buildEnvironment(){
   if(typeof buildTerrainPlanting==='function')buildTerrainPlanting();
   if(typeof buildLivingWorld==='function')buildLivingWorld();
   if(typeof buildAudience==='function')buildAudience();
+  if(typeof buildFestival==='function')buildFestival();
+  installCircuitCulling();
 
+}
+
+// Three r128 renders every instance in a batch even if just one is visible.
+// Compact the visible transforms before shadow and colour passes, retaining
+// nearby casters beyond the frame. Camera changes also run this during photo
+// mode, when no simulation ticks occur. Canvas does its own instance culling.
+function installCircuitCulling(){
+  if(typeof FALLBACK_GRAPHICS==='undefined'||FALLBACK_GRAPHICS)return;
+  const groups=[],vp=new THREE.Matrix4(),frustum=new THREE.Frustum();
+  function addGroup(meshes,bounds){
+    groups.push({bounds,visible:new Uint32Array(bounds.length),batches:meshes.map(mesh=>({
+      mesh,source:mesh.instanceMatrix.array.slice(),tints:mesh.instanceColor?.array.slice(),version:mesh.instanceMatrix.version
+    }))});
+  }
+  const matrix=new THREE.Matrix4();
+  world.updateMatrixWorld(true);
+  world.traverse(mesh=>{
+    if(!mesh.isInstancedMesh||!mesh.userData.staticPlanting)return;
+    mesh.geometry.computeBoundingSphere();
+    const bounds=Array.from({length:mesh.count},(_,i)=>{
+      mesh.getMatrixAt(i,matrix);matrix.premultiply(mesh.matrixWorld);
+      const sphere=mesh.geometry.boundingSphere.clone().applyMatrix4(matrix);
+      sphere.radius+=18; // allow for wind and displaced tree shadows
+      return sphere;
+    });
+    addGroup([mesh],bounds);
+  });
+  if(typeof AUDIENCE!=='undefined'&&AUDIENCE.batches.length){
+    // Share a seat decision across all twelve moving parts, including hair.
+    addGroup(AUDIENCE.batches,AUDIENCE.seats.map(seat=>
+      new THREE.Sphere(new THREE.Vector3().setFromMatrixPosition(seat.matrix),6)));
+  }
+  scene.onBeforeRender=(_renderer,_scene,view)=>{
+    vp.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(vp);
+    for(const group of groups){
+      const {bounds,visible}=group;
+      let count=0,changed=false;
+      for(let i=0;i<bounds.length;i++){
+        if(!frustum.intersectsSphere(bounds[i]))continue;
+        if(visible[count]!==i)changed=true;
+        visible[count++]=i;
+      }
+      for(const batch of group.batches){
+        const {mesh,source,tints}=batch,attr=mesh.instanceMatrix;
+        // updateAudience writes all seats in authoring order on each pose.
+        const posed=batch.version!==attr.version;
+        if(posed)source.set(attr.array);
+        const recolor=changed||count!==mesh.count;
+        if(!posed&&!recolor)continue;
+        mesh.count=count;
+        for(let i=0;i<count;i++){
+          const slot=visible[i];
+          for(let j=0;j<16;j++)attr.array[i*16+j]=source[slot*16+j];
+          if(tints&&recolor)for(let j=0;j<3;j++)mesh.instanceColor.array[i*3+j]=tints[slot*3+j];
+        }
+        attr.needsUpdate=true;batch.version=attr.version;
+        if(tints&&recolor)mesh.instanceColor.needsUpdate=true;
+      }
+    }
+  };
 }
 
 // Authored landmark kit: modeled ribs, blades, roots and galleries remain world
@@ -563,7 +677,7 @@ function buildHorizonLandscape(){
       if(row<rows&&i<segments){const k=row*(segments+1)+i,m=k+segments+1;indices.push(k,k+1,m,k+1,m+1,m);}
     }
     const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new THREE.Float32BufferAttribute(shade,3));geometry.setIndex(indices);geometry.computeVertexNormals();
-    const color=new THREE.Color(garden?0x527b78:industrial?0x59677c:0x7d7799).lerp(new THREE.Color(activeMap.fog),layer*.24);
+    const color=new THREE.Color(garden?0x275c65:industrial?0x364465:0x594d83).lerp(new THREE.Color(activeMap.fog),layer*.23).convertSRGBToLinear();
     const mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color,vertexColors:true,roughness:1,metalness:0,side:THREE.DoubleSide,fog:true}));mesh.name='horizon-ridge-'+layer;group.add(mesh);
   }
   world.add(group);
@@ -687,15 +801,15 @@ function buildRaceVenue(){
   const stripe=Math.max(2,Math.round(N_SAMP/(track.len/2.3)));
   // Raised, bevelled rumble strips sit inside the neon edge line (which stays visible);
   // sawtooth ridges come from a bump map and the painted stripe is depth-biased, not stacked.
-  const kerbWhite=new THREE.MeshStandardMaterial({color:0xe9e8dc,roughness:.58,bumpMap:TEX.kerbRidge||null,bumpScale:.06,side:THREE.DoubleSide});
-  const kerbPaint=materials.paint.clone();kerbPaint.bumpMap=TEX.kerbRidge||null;kerbPaint.bumpScale=.06;kerbPaint.roughness=.52;kerbPaint.side=THREE.DoubleSide;
+  const kerbWhite=new THREE.MeshStandardMaterial({color:0x8f949d,roughness:.58,bumpMap:TEX.kerbRidge||null,bumpScale:.06,side:THREE.DoubleSide});
+  const kerbPaint=materials.paint.clone();kerbPaint.color.convertSRGBToLinear();kerbPaint.bumpMap=TEX.kerbRidge||null;kerbPaint.bumpScale=.06;kerbPaint.roughness=.52;kerbPaint.side=THREE.DoubleSide;
   if(typeof decalMaterial==='function')decalMaterial(kerbPaint,2);else{kerbPaint.polygonOffset=true;kerbPaint.polygonOffsetFactor=-2;kerbPaint.polygonOffsetUnits=-4;}
   for(const side of[-1,1]){
     const profile=[[side*6.02,.03],[side*6.1,.075],[side*6.62,.075],[side*6.7,.036]].sort((a,b)=>a[0]-b[0]);
     const kerb=buildRibbon(profile,kerbWhite,null,1.8);kerb.name='race-kerb';root.add(kerb);
     const red=buildRibbon(profile.map(([x,y])=>[x,y+.002]),kerbPaint,i=>Math.floor(i/stripe)%2===0,1.8);red.name='race-kerb-paint';root.add(red);
     const wearMat=new THREE.MeshStandardMaterial({color:0x25282d,roughness:.97,transparent:true,opacity:.24,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
-    const wear=buildRibbon([[side*3.4,.059],[side*3.77,.059]].sort((a,b)=>a[0]-b[0]),wearMat,i=>Math.abs(track.curv[i])>.009);wear.name='racing-line-rubber';root.add(wear);
+    const wear=buildRibbon([[side*2.68,.049],[side*2.97,.049]].sort((a,b)=>a[0]-b[0]),wearMat,i=>Math.abs(track.curv[i])>.009);wear.name='racing-line-rubber';root.add(wear);
   }
   // Closely spaced physical chevrons on outer bends, readable at racing speed.
   let markers=0;
@@ -777,9 +891,12 @@ function buildRaceVenue(){
     part(base,'box','structure',0,4.7,0,.8,.16,.8);
     part(base,'box','light',0,4.45,0,.46,.38,.46);lamps++;
   }
+  // Apply the same source colour space to the venue's paint swatches
+  // as the kart albedo maps. Three r128 assumes linear input for hex values.
+  for(const mat of Object.values(materials))mat.color.convertSRGBToLinear();
   for(const [key,instances] of batches){
     const [type,mat]=key.split(':'),mesh=new THREE.InstancedMesh(geos[type],materials[mat],instances.length);
-    mesh.name='venue-'+key;instances.forEach((item,i)=>{mesh.setMatrixAt(i,item.matrix);if(mat==='people'||mat==='foliage')mesh.setColorAt(i,new THREE.Color(item.color||0xffffff));});
+    mesh.name='venue-'+key;mesh.userData.staticPlanting=type==='shrub';instances.forEach((item,i)=>{mesh.setMatrixAt(i,item.matrix);if(mat==='people'||mat==='foliage')mesh.setColorAt(i,new THREE.Color(item.color||0xffffff));});
     mesh.instanceMatrix.needsUpdate=true;mesh.castShadow=mat!=='people'&&!MOBILEFX;mesh.receiveShadow=true;root.add(mesh);
   }
   // Empty resources must also be released on unusual/custom circuits.
@@ -895,7 +1012,7 @@ function buildCircuitDistricts(){
   world.updateMatrixWorld(true);
   for(const geometry of leafGeos){
     const copies=plants.filter(m=>m.geometry===geometry),batch=new THREE.InstancedMesh(geometry,foliage,copies.length);
-    batch.name='district-orchard-foliage';batch.castShadow=true;batch.receiveShadow=true;batch.frustumCulled=false;
+    batch.name='district-orchard-foliage';batch.userData.staticPlanting=true;batch.castShadow=true;batch.receiveShadow=true;batch.frustumCulled=false;
     copies.forEach((m,i)=>{batch.setMatrixAt(i,m.matrixWorld);m.parent.remove(m);});world.add(batch);
   }
   if(industrial)foliage.dispose();

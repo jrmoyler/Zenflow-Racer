@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ZenFlow Racer kart animation pipeline (Blender 4.5, headless). Run from the repository root:
+# ZenFlow Racer kart animation pipeline (Blender 5.3.1, headless). Run from the repository root:
 #   node tools/export-kart-rig.cjs && bash tools/render-karts-blender.sh      (npm run blender:karts)
 # Steps: build the rig .blend from the export -> author clips -> export kart-clips.js -> render
 # docs/kart-review (12-kart lineup + one contact sheet per clip). EEVEE is attempted first for the
@@ -9,14 +9,14 @@
 # ZENFLOW_SKIP_RENDER=1 to stop after kart-clips.js.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-BLENDER="${ZENFLOW_BLENDER:-.tools/blender-4.5.0-linux-x64/blender}"
+BLENDER="${ZENFLOW_BLENDER:-.tools/blender-5.3.1-linux-x64/blender}"
 RIG="${ZENFLOW_KART_RIG:-.tools/kart-rig}"
 BLEND="${ZENFLOW_KART_BLEND:-.tools/zenflow-karts.blend}"
 OUT="${ZENFLOW_KART_REVIEW:-docs/kart-review}"
 LOGS="${ZENFLOW_BLENDER_LOGS:-.tools/logs}"
 SAMPLES="${ZENFLOW_RENDER_SAMPLES:-40}"
 FORMAT="${ZENFLOW_RENDER_FORMAT:-WEBP}"
-ENGINES="${ZENFLOW_RENDER_ENGINES:-BLENDER_EEVEE_NEXT CYCLES}"
+ENGINES="${ZENFLOW_RENDER_ENGINES:-BLENDER_EEVEE CYCLES}"
 STEP_TIMEOUT="${ZENFLOW_BLENDER_TIMEOUT:-900}"
 mkdir -p "$LOGS" "$OUT"
 [ -x "$BLENDER" ] || { echo "Blender not found at $BLENDER (run bash tools/setup-blender.sh or set ZENFLOW_BLENDER)" >&2; exit 2; }

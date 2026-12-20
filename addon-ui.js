@@ -79,7 +79,7 @@
 function updateAddonHUD(r){
   const a=typeof addonDefinition==='function'?addonDefinition(r.addonId):(typeof ADDONS==='undefined'?null:(Array.isArray(ADDONS)?ADDONS:Object.values(ADDONS)).find(a=>a.id===r.addonId));
   const button=document.getElementById('addonHUD'),touch=document.getElementById('tA');if(!button)return;
-  button.hidden=false;if(touch)touch.hidden=false;
+  button.hidden=false;button.dataset.empty=String(!a);if(touch)touch.hidden=false;
   if(!a){button.disabled=true;button.dataset.ready='false';button.style.setProperty('--addon-charge','0%');document.getElementById('addonLabel').textContent='No add-on equipped';button.setAttribute('aria-label','No add-on equipped. Choose one in the Garage.');if(touch){touch.disabled=true;touch.dataset.addon='';touch.innerHTML='<span>ADD-ON</span><small>EMPTY</small>';touch.classList.toggle('ready',false);touch.style.setProperty('--addon-charge','0%');touch.setAttribute('aria-label','No add-on equipped. Choose one in the Garage.');}return;}
   const icon=document.getElementById('addonIcon');
   if(icon&&icon.dataset.addon!==a.id){icon.dataset.addon=a.id;if(typeof addonIconSVG==='function')icon.innerHTML=addonIconSVG(a);}

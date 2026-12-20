@@ -29,12 +29,12 @@ const AAALogic=(()=>{
   function applyRound(gp,sorted,mapId){
     if(!gp||gp.done)return gp;
     for(const r of sorted){
-      const pts=pointsFor(r.rank);
+      const pts=r.dnf?0:pointsFor(r.rank);
       gp.points[r.id]=(gp.points[r.id]||0)+pts;
-      if(r.rank===1)gp.wins[r.id]=(gp.wins[r.id]||0)+1;
-      if(r.rank<=3)gp.podiums[r.id]=(gp.podiums[r.id]||0)+1;
+      if(!r.dnf&&r.rank===1)gp.wins[r.id]=(gp.wins[r.id]||0)+1;
+      if(!r.dnf&&r.rank<=3)gp.podiums[r.id]=(gp.podiums[r.id]||0)+1;
     }
-    gp.history.push({map:mapId,order:sorted.map(r=>({id:r.id,name:r.name,rank:r.rank,points:pointsFor(r.rank)}))});
+    gp.history.push({map:mapId,order:sorted.map(r=>({id:r.id,name:r.name,rank:r.rank,points:r.dnf?0:pointsFor(r.rank)}))});
     gp.round+=1;
     if(gp.round>=gp.rounds.length){gp.done=true;gp.active=false;}
     return gp;
@@ -47,6 +47,21 @@ const AAALogic=(()=>{
   const splitDelta=(elapsed,reference)=> (Number.isFinite(elapsed)&&Number.isFinite(reference))?elapsed-reference:null;
   const CHECKPOINTS=[0.25,0.5,0.75,1];
   function nextCheckpoint(frac,done){for(const c of CHECKPOINTS)if(frac>=c&&!done.has(c))return c;return null;}
+  // Gates live in signed race distance. A negative start offset, a reverse
+  // crossing or a second pass over a checkpoint must never manufacture a split.
+  function splitClock(){
+    let gate=1,lapStart=0,splits=[];
+    return function advance(before,after,time,dt,report){
+      while(after>before && gate/4<=after){
+        const mark=gate++/4;
+        if(mark<=before)continue;
+        const crossing=time-dt+dt*(mark-before)/(after-before);
+        splits.push(crossing-lapStart);
+        report(splits);
+        if(splits.length===4){lapStart=crossing;splits=[];}
+      }
+    };
+  }
   function awardsFor(sorted,playerId){
     const out=[];
     let fastest=null;for(const r of sorted)if(r.bestLap>0&&(!fastest||r.bestLap<fastest.bestLap))fastest=r;
@@ -58,7 +73,7 @@ const AAALogic=(()=>{
     const winner=sorted[0];if(winner)out.push({id:'winner',label:'RACE WINNER',who:winner.id,value:winner.rank});
     return out;
   }
-  return {POINTS,ORDER,CAMERAS,pointsFor,nextCamera,flowBonus,launchZone,podiumOf,emptyChampionship,applyRound,standings,splitDelta,CHECKPOINTS,nextCheckpoint,awardsFor};
+  return {splitClock,POINTS,ORDER,CAMERAS,pointsFor,nextCamera,flowBonus,launchZone,podiumOf,emptyChampionship,applyRound,standings,splitDelta,CHECKPOINTS,nextCheckpoint,awardsFor};
 })();
 if(typeof module!=='undefined')module.exports=AAALogic;
 if(typeof window!=='undefined'&&typeof document!=='undefined'){
@@ -77,9 +92,10 @@ function setAAACamera(preset,announce=false){
   if(typeof SFX!=='undefined')SFX.ui?.();
   if(announce&&typeof setToast==='function')setToast('CAMERA · '+preset.toUpperCase(),'','',0);
 }
-window.AAA={get state(){return aaa;},logic:AAALogic,setMode:m=>setAAAMode(m),setCamera:setAAACamera,cycleCamera:()=>setAAACamera(AAALogic.nextCamera(aaa.camera),true)};
+window.AAA={recordStep,resetSplits,prepareGrid,get state(){return aaa;},logic:AAALogic,setMode:m=>setAAAMode(m),setCamera:setAAACamera,cycleCamera:()=>setAAACamera(AAALogic.nextCamera(aaa.camera),true)};
 
 /* ---------------- Settings application ---------------- */
+let rendererQuality=null;
 function applyAAASettings(){
   document.body.classList.toggle('aaa-hud-large',aaa.hud==='large');
   document.body.classList.toggle('aaa-reduce-flash',!!aaa.reduceFlash);
@@ -88,10 +104,11 @@ function applyAAASettings(){
     if(typeof cameraComfort!=='undefined'){cameraComfort.userShake=Number(aaa.shake);cameraComfort.preset=aaa.camera;}
   }catch{}
   try{
-    if(typeof renderer!=='undefined'&&renderer){
+    if(typeof renderer!=='undefined'&&renderer&&rendererQuality!==aaa.quality){
+      rendererQuality=aaa.quality;
       if(aaa.quality==='performance'){
         renderer.setPixelRatio(Math.min(devicePixelRatio||1,1));renderer.setSize(innerWidth,innerHeight);
-        if(typeof raceComposer!=='undefined')raceComposer=null; // direct render, no bloom chain
+        // The renderer bypasses the HDR passes but retains them for a later quality change.
       }else if(aaa.quality==='cinematic'){
         renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));renderer.setSize(innerWidth,innerHeight);
         if(typeof racePostAttempted!=='undefined'&&typeof raceComposer!=='undefined'&&!raceComposer)racePostAttempted=false; // rebuild composer next frame
@@ -106,12 +123,15 @@ function applyAAASettings(){
   document.querySelectorAll('[data-aaa-cam]').forEach(b=>b.classList.toggle('on',b.dataset.aaaCam===aaa.camera));
   document.querySelectorAll('[data-aaa-mode]').forEach(b=>{const on=b.dataset.aaaMode===aaa.mode;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
   const desc=document.getElementById('aaa-mode-desc');
-  if(desc)desc.textContent={quick:'One circuit, three laps. Set the fastest time you can.',grandprix:'Championship over all three circuits. Points every round — 25 for a win. The table decides the title.',timetrial:'Race the clock against your own best-lap splits. Live delta at every quarter of the lap.'}[aaa.mode];
+  const count=document.querySelector('.track-meta span');
+  if(count)count.textContent=aaa.mode==='timetrial'?'SOLO':'12 RACERS';
+  if(typeof updateBestTime==='function')updateBestTime();
+  if(desc)desc.textContent={quick:'One circuit, three laps. Set the fastest time you can.',grandprix:'Championship over all three circuits. Points every round — 25 for a win. The table decides the title.',timetrial:'Solo run. Chase your fastest lap ghost and compare quarter-lap splits. No career credits.'}[aaa.mode];
   updateGPStatus();updateModeBadge();syncCareerPanel();
 }
 function setAAAMode(mode){
-  if(!['quick','grandprix','timetrial'].includes(mode))return;
-  if(mode!=='grandprix'&&aaa.gp?.active){aaa.gp=null;} // leaving GP abandons it
+  if(!['quick','grandprix','timetrial'].includes(mode)||!['boot','roster','title'].includes(game.state))return;
+  // A quick race or solo practice leaves an unfinished championship intact.
   aaa.mode=mode;persistAAA();applyAAASettings();
   if(typeof SFX!=='undefined')SFX.ui?.();
 }
@@ -119,6 +139,12 @@ function updateGPStatus(){
   const el=document.getElementById('aaa-gp-status');if(!el)return;
   const gp=aaa.gp;
   if(aaa.mode!=='grandprix'){el.textContent='';return;}
+  if(gp?.active && !gp.driver){el.textContent='GRAND PRIX · Resume on '+MAPS.find(m=>m.id===gp.rounds[gp.round])?.name;return;}
+  if(gp?.active && (gp.driver!==selected?.id || gp.difficulty!==game.diff || (raceSetup.mapConfirmed && gp.rounds[gp.round]!==chosenMapId))){
+    const driver=ROSTER.find(d=>d.id===gp.driver);
+    el.textContent='Starting a new championship. To resume, choose '+(driver?.name||'the original racer')+' on '+MAPS.find(m=>m.id===gp.rounds[gp.round])?.name+' at '+['Simulation','Standard','Overseer'][gp.difficulty]+'.';
+    return;
+  }
   if(!gp)el.textContent='GRAND PRIX · Starts on the circuit you pick, then visits the other two.';
   else if(gp.done)el.textContent='GRAND PRIX COMPLETE · Start a race to begin a new championship.';
   else el.textContent=`GRAND PRIX · ROUND ${gp.round+1} / 3 · ${(typeof MAPS!=='undefined'?MAPS.find(m=>m.id===gp.rounds[gp.round])?.name:'')||''}`;
@@ -131,11 +157,49 @@ function updateModeBadge(){
 }
 
 /* ---------------- Live split delta + Telemetry HUD + FPS ---------------- */
-const aaaTiming={lap:-1,hit:new Set(),splits:[],lastShown:0,fpsEMA:16.7,fpsT:0,lastWarn:0,flowShown:0};
-function splitKey(){return (typeof chosenMapId!=='undefined'?chosenMapId:'cherry')+'|'+(game.player?game.player.div.id:'')+'|'+(typeof game!=='undefined'?game.diff:1);}
+const aaaTiming={lastShown:0,fpsEMA:16.7,fpsT:0,lastWarn:0};
+function prepareGrid(player,order){
+  if(aaa.mode!=='grandprix')return;
+  const gp=aaa.gp;
+  // Upgrade an in-progress championship from v2 when the next round is selected.
+  if(gp?.active && !gp.driver && gp.rounds[gp.round]===chosenMapId){
+    const prior=gp.history.at(-1)?.order || [];
+    const field=prior.map(r=>r.id).filter(id=>order.some(d=>d.id===id));
+    for(const d of order)if(!field.includes(d.id))field.push(d.id);
+    Object.assign(gp,{driver:player.id,difficulty:game.diff,field:field.slice(0,11)});persistAAA();
+  }
+  if(gp?.active && gp.driver===player.id && gp.rounds[gp.round]===chosenMapId && gp.difficulty===game.diff){
+    const grid=gp.field?.map(id=>order.find(d=>d.id===id));
+    if(grid?.length===11 && grid.every(Boolean) && new Set(grid).size===11){
+      order.splice(0,11,...grid);
+      return;
+    }
+  }
+  aaa.gp={...AAALogic.emptyChampionship(chosenMapId),driver:player.id,difficulty:game.diff,field:order.slice(0,11).map(d=>d.id)};
+  persistAAA();updateModeBadge();
+}
+function resetSplits(){
+  aaaTiming.advance=AAALogic.splitClock();
+  aaaTiming.key=sessionRecordKey(game.player.div.id,game.diff);
+  aaaProcessedRace=null;
+  const delta=document.getElementById('aaa-delta');
+  if(delta)delta.hidden=true;
+}
+function recordStep(player,before,dt){
+  if(player.distance<=before)return;
+  aaaTiming.advance(before,player.distance,game.raceTime,dt,bankSplit);
+}
+function bankSplit(splits){
+  const key=aaaTiming.key,ref=aaa.splits[key],i=splits.length-1;
+  const delta=AAALogic.splitDelta(splits[i],ref?.[i]);
+  if(delta!==null)showDelta(delta,i===3);
+  if(i===3 && (!Number.isFinite(ref?.[3])||splits[3]<ref[3])){
+    aaa.splits[key]=splits.slice();persistAAA();
+  }
+}
 function showDelta(delta,isLap){
   const el=document.getElementById('aaa-delta');if(!el)return;
-  if(delta===null||!Number.isFinite(delta)){if(aaa.mode==='timetrial')return;}
+  if(!Number.isFinite(delta))return;
   el.textContent=(isLap?'LAP ':'SPLIT ')+(delta<=0?'−':'+')+Math.abs(delta).toFixed(2);
   el.className='aaa-delta '+(delta<=0?'good':'bad');el.hidden=false;aaaTiming.lastShown=performance.now();
 }
@@ -214,27 +278,7 @@ function stepAAATiming(now){
     if(incoming&&now-aaaTiming.lastWarn>700){aaaTiming.lastWarn=now;if(typeof SFX!=='undefined')SFX.warn?.();}
   }
 
-  if(game.state!=='race')return;
-  if(p.lap!==aaaTiming.lap){aaaTiming.lap=p.lap;aaaTiming.hit=new Set();aaaTiming.splits=[];}
-  const frac=((p.distance%1)+1)%1, elapsed=game.raceTime-(p.lapStart||0);
-  const cp=AAALogic.nextCheckpoint(frac,aaaTiming.hit);
-  if(cp!==null&&elapsed>2){
-    aaaTiming.hit.add(cp);
-    if(cp<1){aaaTiming.splits[AAALogic.CHECKPOINTS.indexOf(cp)]=elapsed;
-      const ref=(aaa.splits[splitKey()]||[])[AAALogic.CHECKPOINTS.indexOf(cp)];
-      const d=AAALogic.splitDelta(elapsed,ref); if(d!==null)showDelta(d,false);
-    }
-  }
-  // Lap completed since last frame: judge the lap, bank splits if it is the best.
-  const done=p.lapTimes.length;
-  if(done!==(aaaTiming.lapsDone||0)){
-    aaaTiming.lapsDone=done;
-    const lapTime=p.lapTimes[done-1], key=splitKey(), prevBest=(aaa.splits[key+'|best']||Infinity);
-    const ref=(aaa.splits[key]||[])[3];
-    const d=AAALogic.splitDelta(lapTime,ref); if(d!==null)showDelta(d,true);
-    if(lapTime<prevBest&&aaaTiming.splits.length){aaa.splits[key]=[...aaaTiming.splits.slice(0,3),lapTime];aaa.splits[key+'|best']=lapTime;persistAAA();}
-    aaaTiming.splits=[];
-  }
+
 }
 if(typeof requestAnimationFrame==='function')(function loop(now){stepAAATiming(now||performance.now());requestAnimationFrame(loop);})(performance.now());
 
@@ -245,20 +289,20 @@ function sortedResults(){
   return sorted.map((r,i)=>({id:r.div.id,name:r.div.name,acc:r.div.acc||'#ef765e',rank:i+1,bestLap:r.bestLap,finishTime:r.finishTime,finished:r.finished,dnf:r.dnf,hitsTaken:r.hitsTaken||0,racer:r}));
 }
 function processAAAResults(){
-  if(typeof game==='undefined'||game.state!=='results'||!game.player)return;
+  if(typeof game==='undefined'||game.state!=='results'||!game.player||typeof reconstructionReview!=='undefined'&&reconstructionReview)return;
   const sig=(game.player.finishTime||0)+'|'+game.raceTime+'|'+(typeof chosenMapId!=='undefined'?chosenMapId:'');
   if(sig===aaaProcessedRace)return; aaaProcessedRace=sig;
   hideRaceWidgets();
   const host=document.getElementById('aaa-results');if(!host)return;
   const sorted=sortedResults();
   sorted.forEach(s=>{s.gridRank=game.racers.indexOf(s.racer)+1;}); // racers[] stays in grid order; only copies are sorted
-  const names={};game.racers.forEach(r=>names[r.div.id]=r.div.name);
+  const names={};ROSTER.forEach(d=>names[d.id]=d.name);game.racers.forEach(r=>names[r.div.id]=r.div.name);
   const p=game.player;
   let html='';
 
   // Podium strip (Top 3)
   const podium=AAALogic.podiumOf(sorted);
-  if(podium.length){
+  if(!game.solo&&podium.length){
     const medals=['1ST','2ND','3RD'];
     html+='<div class="aaa-podium" aria-label="Podium finishers">'+podium.map((r,i)=>`<div class="aaa-pod p${i+1}${r.id===p.div.id?' me':''}" style="--c:${r.acc}"><em>${medals[i]}</em><strong>${r.name}</strong><span>${r.dnf?'DNF':r.finished&&typeof fmtTime==='function'?fmtTime(r.finishTime):'—'}</span></div>`).join('')+'</div>';
   }
@@ -268,18 +312,20 @@ function processAAAResults(){
     `<span><b>MAX FLOW</b>×${Math.max(1,p.maxFlowChain||1)}</span>`+
     `<span><b>CLOSE PASS</b>${p.nearMisses||0}</span>`+
     `<span><b>DRIFT BOOSTS</b>${p.driftBoosts||0}</span>`+
+    `<span><b>PERFECT DRIFTS</b>${p.perfectDrifts||0}</span>`+
+    `<span><b>BOOST PADS</b>${p.padsHit||0}</span>`+
     `<span><b>HITS TAKEN</b>${p.hitsTaken||0}</span>`+
     `</div>`;
 
   // Awards row
   const awards=AAALogic.awardsFor(sorted,p.div.id).filter(a=>a.id!=='winner');
-  if(awards.length)html+='<div class="aaa-awards" aria-label="Race awards">'+awards.map(a=>`<span class="aaa-award${a.who===p.div.id?' me':''}"><b>${a.label}</b>${names[a.who]||a.who} · ${a.id==='fastest'&&typeof fmtTime==='function'?fmtTime(a.value):a.value}</span>`).join('')+'</div>';
+  if(!game.solo&&awards.length)html+='<div class="aaa-awards" aria-label="Race awards">'+awards.map(a=>`<span class="aaa-award${a.who===p.div.id?' me':''}"><b>${a.label}</b>${names[a.who]||a.who} · ${a.id==='fastest'&&typeof fmtTime==='function'?fmtTime(a.value):a.value}</span>`).join('')+'</div>';
 
   // Time Trial verdict
   if(aaa.mode==='timetrial'){
-    const key=typeof raceRecordKey==='function'?raceRecordKey(p.div.id,game.diff):'';
+    const key=typeof sessionRecordKey==='function'?sessionRecordKey(p.div.id,game.diff):'';
     const pb=key&&typeof saved!=='undefined'?saved[key]:null;
-    html+=`<div class="aaa-card"><h3>TIME TRIAL</h3><p>${p.dnf?'No time set — finish all three laps to bank a time.':('Total '+ (typeof fmtTime==='function'?fmtTime(p.finishTime):'') + (Number.isFinite(pb)?' · Personal best '+fmtTime(pb):' · First recorded time on this circuit'))}</p><p class="aaa-sub">Best lap ${p.bestLap?fmtTime(p.bestLap):'—'} · splits are now stored for live delta on your next run.</p></div>`;
+    html+=`<div class="aaa-card"><h3>TIME TRIAL</h3><p>${p.dnf?'No time set — finish all three laps to bank a time.':('Total '+ (typeof fmtTime==='function'?fmtTime(p.finishTime):'') + (Number.isFinite(pb)?' · Personal best '+fmtTime(pb):' · First recorded time on this circuit'))}</p><p class="aaa-sub">Best lap ${p.bestLap?fmtTime(p.bestLap):'—'} · chase your best lap on the next run.</p></div>`;
   }
 
   // Grand Prix
@@ -305,7 +351,7 @@ function processAAAResults(){
   // Next-button choreography
   const next=document.getElementById('nextmap');
   if(next)next.textContent=aaa.mode==='grandprix'?(aaa.gp?.done?'Next Circuit · New GP →':'GP · Next Round →'):'Next Circuit';
-  updateGPStatus();updateModeBadge();
+  updateGPStatus();updateModeBadge();syncCareerPanel();
 }
 if(typeof MutationObserver!=='undefined'){
   const resultsEl=document.getElementById('results');
@@ -333,8 +379,10 @@ function wireAAAButtons(){
       if(original)original();
     };
   }
-  const again=document.getElementById('again');
-  if(again&&!again.dataset.aaaWired){again.dataset.aaaWired='1';const o=again.onclick;again.onclick=()=>{if(aaa.gp?.active){aaa.gp=null;persistAAA();updateGPStatus();}if(o)o();};}
+  window.addEventListener('mapselect',()=>queueMicrotask(updateGPStatus));
+  window.addEventListener('racerselect',updateGPStatus);
+  document.getElementById('confirm-racer')?.addEventListener('click',updateGPStatus);
+  document.getElementById('settings-close')?.addEventListener('click',updateGPStatus);
   document.querySelectorAll('[data-aaa-mode]').forEach(b=>b.addEventListener('click',()=>setAAAMode(b.dataset.aaaMode)));
   document.querySelectorAll('[data-aaa-quality]').forEach(b=>b.addEventListener('click',()=>{aaa.quality=b.dataset.aaaQuality;persistAAA();applyAAASettings();if(typeof SFX!=='undefined')SFX.ui?.();}));
   document.querySelectorAll('[data-aaa-cam]').forEach(b=>b.addEventListener('click',()=>setAAACamera(b.dataset.aaaCam,false)));
@@ -342,15 +390,7 @@ function wireAAAButtons(){
   const hudSel=document.getElementById('aaa-hud-size');if(hudSel){hudSel.value=aaa.hud;hudSel.addEventListener('change',()=>{aaa.hud=hudSel.value;persistAAA();applyAAASettings();});}
   const fps=document.getElementById('aaa-fps-toggle');if(fps){fps.checked=!!aaa.showFps;fps.addEventListener('change',()=>{aaa.showFps=fps.checked;persistAAA();applyAAASettings();});}
   const flash=document.getElementById('aaa-flash-toggle');if(flash){flash.checked=!!aaa.reduceFlash;flash.addEventListener('change',()=>{aaa.reduceFlash=flash.checked;persistAAA();applyAAASettings();});}
-  const photo=document.getElementById('aaa-photo');
-  if(photo)photo.onclick=()=>{
-    document.getElementById('pause').classList.add('hidden');
-    document.body.classList.add('aaa-photo-on');
-    const hint=document.getElementById('aaa-photo-hint');if(hint)hint.hidden=false;
-  };
-  const exitPhoto=()=>{if(!document.body.classList.contains('aaa-photo-on'))return;document.body.classList.remove('aaa-photo-on');const hint=document.getElementById('aaa-photo-hint');if(hint)hint.hidden=true;if(typeof game!=='undefined'&&game.state==='paused')document.getElementById('pause').classList.remove('hidden');};
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('aaa-photo-on')){e.stopPropagation();exitPhoto();}},true);
-  document.addEventListener('pointerdown',()=>{if(document.body.classList.contains('aaa-photo-on'))exitPhoto();});
+
 }
 function syncCareerPanel(){
   const el=document.getElementById('aaa-career');if(!el||typeof saved==='undefined')return;

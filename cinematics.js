@@ -160,9 +160,9 @@ const cinematics=(()=>{
     endPose:out=>finishCeremonyPose(out),
     shots:[
      {dur:2.7,ease:E.inOut,cue:'impact',flash:.35,dof:1,focus:()=>winner.getWorldPosition(T3).addScaledVector(WORLD_UP,1),
-      lower:()=>w?{tag:w.dnf?'CLASSIFIED':'WINNER',name:w.div.name+(w.isPlayer?' · YOU':''),meta:w.finished&&typeof fmtTime==='function'?fmtTime(w.finishTime):'',acc:w.div.acc}:null,
+      lower:()=>w?{tag:game.solo?'TIME TRIAL':w.dnf?'CLASSIFIED':'WINNER',name:w.div.name+(w.isPlayer?' · YOU':''),meta:w.finished&&typeof fmtTime==='function'?fmtTime(w.finishTime):'',acc:w.div.acc}:null,
       pose:(e,o)=>{kartOrbit(o,winner,mix(-Math.PI*.35,Math.PI*.3,e),mix(5.2,4.2,e),mix(.9,1.6,e),.9);o.fov=mix(32,27,e);return o;}},
-     {dur:2.2,ease:E.inOut,card:{eyebrow:mapName().toUpperCase(),title:'PODIUM',sub:top.map((r,i)=>ord(i+1)+' '+r.div.name).join('  ·  '),align:'left'},
+     {dur:2.2,ease:E.inOut,card:{eyebrow:mapName().toUpperCase(),title:game.solo?'TIME TRIAL':'PODIUM',sub:game.solo?fmtTime(w.finishTime):top.map((r,i)=>ord(i+1)+' '+r.div.name).join('  ·  '),align:'left'},
       pose:(e,o)=>{root.updateMatrixWorld(true);local(mix(1.2,-.8,e),mix(2.4,5,e),mix(-8,-15.5,e),o.pos);local(0,mix(2,1.3,e),0,o.look);o.up.set(0,1,0).transformDirection(root.matrixWorld);o.fov=mix(40,46,e);return o;}},
      {dur:1.2,ease:E.inOut,settle:true}
     ]};
@@ -258,7 +258,7 @@ gl_FragColor=acc/ws;}`
   if(reduced){
    // Reduced motion: a short, static hold on the hand-off framing with the scene's title card.
    const card=seq.shots.find(s=>s.card)?.card,lower=seq.shots.find(s=>s.lower)?.lower,lockup=seq.shots.some(s=>s.lockup),last=seq.shots[seq.shots.length-1];
-   seq.shots=[{dur:1.4,ease:E.linear,card,lower,lockup,settle:!!seq.endPose,pose:seq.endPose?null:last.pose,static:true}];
+   seq.shots=[{dur:1.4,ease:E.linear,card:lockup?null:card,lower:lockup||card?null:lower,lockup,settle:!!seq.endPose,pose:seq.endPose?null:last.pose,static:true}];
   }
   seq.total=seq.shots.reduce((t,s)=>t+s.dur,0);seq.t=0;seq.index=-1;seq.reduced=reduced;seq.returnFocus=document.activeElement;if(opts.focusOnEnd!==undefined)seq.focusOnEnd=opts.focusOnEnd;
   state.active=seq;state.held=false;state.pad=padButtons();

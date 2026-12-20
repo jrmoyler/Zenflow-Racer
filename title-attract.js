@@ -24,9 +24,9 @@ function titleAttractPose(out){
  const p=trackPoint(titleAttract.u,0,0,new THREE.Vector3()),forward=trackTan(titleAttract.u,new THREE.Vector3()),up=trackUp(titleAttract.u,new THREE.Vector3()),right=trackRight(titleAttract.u,new THREE.Vector3());
  // Keep the pack on the right of desktop copy, above the menu in portrait.
  const portrait=innerWidth<innerHeight,orbit=Math.sin(titleAttract.time*.075);
- out.pos.copy(p).addScaledVector(forward,portrait?9:8.2+orbit).addScaledVector(right,portrait?6:10).addScaledVector(up,portrait?5.8:4.1);
- out.look.copy(p).addScaledVector(right,portrait?0:6).addScaledVector(up,portrait?-2.1:.6);
- out.up.copy(up);out.fov=portrait?58:50;return out;
+ out.pos.copy(p).addScaledVector(forward,portrait?9:7.4+orbit).addScaledVector(right,portrait?6:8.5).addScaledVector(up,portrait?4.6:3.0);
+ out.look.copy(p).addScaledVector(right,portrait?.6:5).addScaledVector(up,portrait?-1.7:1.15);
+ out.up.copy(up);out.fov=portrait?58:49;return out;
 }
 function tickTitleAttract(dt){
  const showing=document.body.classList.contains('title-open')&&game.state==='roster';

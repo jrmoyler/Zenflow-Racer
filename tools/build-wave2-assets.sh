@@ -2,7 +2,7 @@
 # Rebuild only the eight new chassis. Original twelve binaries remain byte-for-byte.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-blender_bin="${BLENDER_BIN:-$PWD/.tools/blender-4.5.0-linux-x64/blender}"
+blender_bin="${BLENDER_BIN:-$PWD/.tools/blender-5.3.1-linux-x64/blender}"
 if [[ ! -x "$blender_bin" ]]; then bash tools/setup-blender.sh; fi
 wave2_ids=(ledger terra obsidian civic cognara gaia nomad eon)
 node tools/export-kart-rig.cjs .tools/wave2-rig "${wave2_ids[@]}"

@@ -6,7 +6,7 @@ const c={THREE,anime,console,Math,FALLBACK_GRAPHICS:true,MOBILEFX:false,LOWFX:fa
 run(read('core.js').slice(read('core.js').indexOf('const clamp='),read('core.js').indexOf('function hexToRgb')));
 for(const f of ['maps.js','world-motion-data.js','living-world.js'])run(read(f));
 run(read('world.js').slice(read('world.js').indexOf('const CTRL=')));
-assert.match(run('WORLD_MOTION_DATA.source'),/Blender 4.5/);
+assert.match(run('WORLD_MOTION_DATA.source'),/^Blender (?:4\.5\.0|5\.3\.1)$/);
 assert.equal(run('WORLD_MOTION_DATA.hinge[0]'),run('WORLD_MOTION_DATA.hinge.at(-1)'));
 let oldTimeline;
 for(const id of ['cherry','stormforge','canopy']){

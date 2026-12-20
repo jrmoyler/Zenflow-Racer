@@ -51,4 +51,5 @@ function updateMapScenery(dt){
   if(typeof updateImmersion==='function')updateImmersion(dt);
   if(typeof updateLivingWorld==='function')updateLivingWorld(dt);
   if(typeof updateAudience==='function')updateAudience(dt);
+  if(typeof updateFestival==='function')updateFestival(dt);
 }
